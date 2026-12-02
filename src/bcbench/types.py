@@ -149,7 +149,6 @@ class HarnessName(StrEnum):
     COPILOT = "GitHub Copilot"
     CLAUDE = "Claude Code"
     BCAL = "BCal"
-    MOCK = "mock-agent"
     PR_REVIEW = "BC PR Review"
 
     @property
@@ -169,7 +168,7 @@ class HarnessName(StrEnum):
                     turn_count=None,
                     tool_usage=None,
                 )
-            case HarnessName.CLAUDE | HarnessName.MOCK:
+            case HarnessName.CLAUDE:
                 metrics = AgentMetrics(
                     execution_time=None,
                     llm_duration=None,
