@@ -98,7 +98,7 @@ exclude = ["notebooks/"]
 all = "error"
 
 [tool.ty.analysis]
-# bc-eval is internal and installed only into a separate venv by bcal-evaluation.yml
+# bc-eval is internal and installed separately, outside the bcbench environment (bcbench.agent.bcal.bc_eval_llm_api_bridge)
 allowed-unresolved-imports = ["bc_eval.**"]
 
 [dependency-groups]
