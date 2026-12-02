@@ -146,7 +146,7 @@ Public `w1` sandbox URLs are pinned by version in [`scripts/BCBenchArtifactPins.
 ### Bump the BC PR Review engine
 
 1. Update the pinned `microsoft/BC-ALAgents` commit in `.github/actions/install-agent-harnesses/action.yml`
-2. Run a test evaluation with `bcbench evaluate pr-review`
+2. Check out BC-ALAgents at the new pin and run a test evaluation with `bcbench evaluate pr-review <entry> --engine-path <checkout>`
 3. Bump the BC-Bench version following the Versioning Policy
 4. Include the exact BC-ALAgents commit SHA in the BC-Bench release notes
 
