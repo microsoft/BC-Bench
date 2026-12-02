@@ -22,7 +22,6 @@ from bcbench.cli_options import (
     OutputDir,
     PRReviewEnginePath,
     RepoPath,
-    TierOption,
     resolve_agent_runtime,
 )
 from bcbench.config import get_config
@@ -30,7 +29,7 @@ from bcbench.dataset import NL2ALEntry
 from bcbench.dataset.codereview import CodeReviewEntry
 from bcbench.evaluate import CodeReviewPipeline, NL2ALPipeline
 from bcbench.paths import SHARED_CONFIG_FILE
-from bcbench.types import AgentConfig, DatasetTier, EvaluationCategory, EvaluationContext
+from bcbench.types import AgentConfig, EvaluationCategory, EvaluationContext
 
 logger = logging.getLogger(__name__)
 _config = get_config()
@@ -42,7 +41,6 @@ run_app = typer.Typer(help="Run agents on single dataset entry")
 def run_copilot(
     entry_id: Annotated[str, typer.Argument(help="Entry ID to run")],
     category: EvaluationCategoryOption,
-    tier: TierOption = DatasetTier.GOLD,
     container_name: ContainerName = "",
     username: ContainerUsername = "",
     password: ContainerPassword = "",
@@ -78,10 +76,10 @@ def run_copilot(
         al_lsp=al_lsp,
         bc_mcp=bc_mcp,
     )
-    entry = category.entry_class.load(category.dataset_path(tier), entry_id=entry_id)[0]
+    entry = category.entry_class.load(category.dataset_path(), entry_id=entry_id)[0]
     agent_config = AgentConfig.from_file(config_path)
     harness = CopilotHarness(model=model, category=category, agent_config=agent_config, plugin_root=_config.paths.plugin_root, runtime=runtime)
-    context = EvaluationContext(entry=entry, repo_path=repo_path, result_dir=output_dir, agent=harness.identity(), category=category, tier=tier, container=runtime.container if runtime else None)
+    context = EvaluationContext(entry=entry, repo_path=repo_path, result_dir=output_dir, agent=harness.identity(), category=category, container=runtime.container if runtime else None)
     if (definition := category.definition) is None:
         # Transitional: remove once every category is migrated
         category.pipeline(agent_config).setup_workspace(entry, repo_path)
@@ -94,7 +92,6 @@ def run_copilot(
 def run_claude(
     entry_id: Annotated[str, typer.Argument(help="Entry ID to run")],
     category: EvaluationCategoryOption,
-    tier: TierOption = DatasetTier.GOLD,
     container_name: ContainerName = "",
     username: ContainerUsername = "",
     password: ContainerPassword = "",
@@ -130,10 +127,10 @@ def run_claude(
         al_lsp=al_lsp,
         bc_mcp=bc_mcp,
     )
-    entry = category.entry_class.load(category.dataset_path(tier), entry_id=entry_id)[0]
+    entry = category.entry_class.load(category.dataset_path(), entry_id=entry_id)[0]
     agent_config = AgentConfig.from_file(config_path)
     harness = ClaudeHarness(model=model, category=category, agent_config=agent_config, plugin_root=_config.paths.plugin_root, runtime=runtime)
-    context = EvaluationContext(entry=entry, repo_path=repo_path, result_dir=output_dir, agent=harness.identity(), category=category, tier=tier, container=runtime.container if runtime else None)
+    context = EvaluationContext(entry=entry, repo_path=repo_path, result_dir=output_dir, agent=harness.identity(), category=category, container=runtime.container if runtime else None)
     if (definition := category.definition) is None:
         # Transitional: remove once every category is migrated
         category.pipeline(agent_config).setup_workspace(entry, repo_path)
@@ -175,7 +172,6 @@ def run_pr_review(
 @run_app.command("bcal")
 def run_bcal(
     entry_id: Annotated[str, typer.Argument(help="Entry ID to run")],
-    tier: TierOption = DatasetTier.GOLD,
     repo_path: RepoPath = _config.paths.evaluation_results_path,
     llm_command: Annotated[str | None, typer.Option(envvar="BCAL_LLM_COMMAND", help="External LLM command used by BCal")] = None,
     llm_model: Annotated[str | None, typer.Option(envvar="BCAL_LLM_MODEL", help="Optional model/deployment passed to BCal")] = None,
@@ -189,7 +185,7 @@ def run_bcal(
         uv run bcbench run bcal nl2al__job-budget-report-1
     """
     category = EvaluationCategory.NL2AL
-    entry: NL2ALEntry = cast(NL2ALEntry, category.entry_class.load(category.dataset_path(tier), entry_id=entry_id)[0])
+    entry: NL2ALEntry = cast(NL2ALEntry, category.entry_class.load(category.dataset_path(), entry_id=entry_id)[0])
     NL2ALPipeline().setup_workspace(entry, repo_path)
 
     harness = BCalHarness(BCalBackendConfig(command=llm_command, model=llm_model))

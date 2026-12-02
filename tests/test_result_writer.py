@@ -3,16 +3,32 @@ from unittest.mock import patch
 
 import pytest
 from bcbench_core.agent.experiment import ExperimentConfiguration
+from bcbench_core.agent.harness import AgentResult
 from bcbench_core.agent.metrics import AgentMetrics
 
+from bcbench.dataset import NL2ALEntry
 from bcbench.dataset.codereview import CodeReviewEntry
 from bcbench.dataset.dataset_entry import BugFixEntry, _BugFixTestGenBase
+from bcbench.results import BaseEvaluationResult, JudgeBasedEvaluationResult
 from bcbench.results.bceval_export import write_bceval_results
 from bcbench.types import EvaluationCategory, HarnessName, PRReviewMetrics
-from tests.conftest import VALID_INSTANCE_ID, create_bugfix_result, create_codereview_entry, create_codereview_result
+from tests.conftest import VALID_INSTANCE_ID, create_bugfix_result, create_codereview_entry, create_codereview_result, create_evaluation_context
 
 
 class TestWriteBcevalResults:
+    def test_exports_entry_metadata(self, tmp_path):
+        entries = NL2ALEntry.load(EvaluationCategory.NL2AL.dataset_path())[:2]
+        results: list[BaseEvaluationResult] = [
+            JudgeBasedEvaluationResult.create_raw(create_evaluation_context(tmp_path, entry=entry, category=EvaluationCategory.NL2AL), AgentResult(), output="codeunit 50100 X {}") for entry in entries
+        ]
+
+        write_bceval_results(results, tmp_path, "run", "bceval.jsonl", EvaluationCategory.NL2AL)
+
+        rows = [json.loads(line) for line in (tmp_path / "bceval.jsonl").read_text(encoding="utf-8").splitlines()]
+        assert [row["id"] for row in rows] == [entry.instance_id for entry in entries]
+        for row, entry in zip(rows, entries, strict=True):
+            assert row["metadata"].items() >= entry.metadata.model_dump(mode="json").items()
+
     @pytest.mark.parametrize(
         "metrics",
         [

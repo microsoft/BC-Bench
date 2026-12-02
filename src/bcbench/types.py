@@ -32,7 +32,6 @@ __all__ = [
     "ChecklistAssertion",
     "ChecklistLevel",
     "CommitSha",
-    "DatasetTier",
     "EvaluationCategory",
     "EvaluationContext",
     "ExpectedOutput",
@@ -212,12 +211,6 @@ class HarnessName(StrEnum):
                 raise ValueError(f"{self.value} does not support repository setup")
 
 
-class DatasetTier(StrEnum):
-    # Every category has a gold dataset; a category may optionally define a harder held-out challenge dataset.
-    GOLD = "gold"
-    CHALLENGE = "challenge"
-
-
 class EvaluationCategory(StrEnum):
     BUG_FIX = "bug-fix"
     TEST_GENERATION = "test-generation"
@@ -241,17 +234,11 @@ class EvaluationCategory(StrEnum):
 
         return category_definition(self)
 
-    def dataset_path(self, tier: DatasetTier = DatasetTier.GOLD) -> Path:
+    def dataset_path(self) -> Path:
         from bcbench.config import get_config
 
         if (definition := self.definition) is not None:
-            return definition.dataset_path(get_config().paths.dataset_dir, tier)
-
-        match self, tier:
-            case EvaluationCategory.NL2AL, DatasetTier.CHALLENGE:
-                return get_config().paths.dataset_dir / "nl2al_challenge.jsonl"
-            case _, DatasetTier.CHALLENGE:
-                raise ValueError(f"{self.value} has no {tier.value} dataset")
+            return definition.dataset_path(get_config().paths.dataset_dir)
 
         match self:
             case EvaluationCategory.BUG_FIX:
@@ -671,7 +658,6 @@ class EvaluationContext[E: BaseDatasetEntry]:
 
     # Evaluation category
     category: EvaluationCategory
-    tier: DatasetTier = DatasetTier.GOLD
 
     # BC Container configuration (optional — not all categories require a container)
     container: ContainerConfig | None = None

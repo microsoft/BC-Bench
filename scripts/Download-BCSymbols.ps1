@@ -14,8 +14,6 @@ using module .\BenchmarkUtils.psm1
     The dataset category used to resolve the dataset path (via Get-BCBenchDatasetPath).
 .PARAMETER DatasetPath
     Optional override for the dataset (.jsonl) path. Defaults to the category-specific path via Get-BCBenchDatasetPath.
-.PARAMETER Tier
-    Dataset tier: gold (default) or challenge.
 .PARAMETER Country
     BC artifact country (default: w1).
 .PARAMETER Version
@@ -32,9 +30,6 @@ param(
     [string]$Category,
 
     [Parameter(Mandatory = $false)]
-    [string]$Tier = "gold",
-
-    [Parameter(Mandatory = $false)]
     [string]$DatasetPath,
 
     [Parameter(Mandatory = $true, ParameterSetName = 'Version')]
@@ -48,7 +43,7 @@ param(
 $ErrorActionPreference = 'Stop'
 
 if ($PSCmdlet.ParameterSetName -eq 'Dataset') {
-    if (-not $DatasetPath) { $DatasetPath = Get-BCBenchDatasetPath -Category $Category -Tier $Tier }
+    if (-not $DatasetPath) { $DatasetPath = Get-BCBenchDatasetPath -Category $Category }
     $Version = Get-BCBenchEntryVersion -InstanceId $InstanceId -Category $Category -DatasetPath $DatasetPath
 }
 Write-Log "Resolved BC version $Version" -Level Info
