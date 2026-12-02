@@ -38,6 +38,8 @@ logger = logging.getLogger(__name__)
 _FINDINGS_OUTPUT_FILE = "al-code-review-findings.json"
 _REVIEW_OUTPUT_FILE = "review.json"
 _PREPARE_BCQUALITY_SCRIPT = Path(__file__).parent / "scripts" / "Prepare-BCQualityRoot.ps1"
+# Changing it changes evaluation results: follow the versioning policy in CONTRIBUTING.md.
+BC_ALAGENTS_COMMIT = "ecf8e31759d6ddd6d78e3a0b7836b40134368009"
 
 
 def _load_pr_review_settings() -> dict[str, Any]:
@@ -169,7 +171,13 @@ class PRReviewHarness(AgentHarness[CodeReviewEntry, HarnessName]):
 
     @override
     def identity(self) -> AgentIdentity[HarnessName]:
-        return AgentIdentity[HarnessName](harness=HarnessName.PR_REVIEW, version=get_pr_review_version(self.engine_path), model=self.model)
+        version: str = get_pr_review_version(self.engine_path)
+        if version != BC_ALAGENTS_COMMIT:
+            raise AgentError(
+                f"PR Review evaluations require BC-ALAgents at the pinned commit {BC_ALAGENTS_COMMIT}, but the engine checkout is at {version}. "
+                "Check out the pinned commit, or use 'bcbench run pr-review' for a smoke test."
+            )
+        return AgentIdentity[HarnessName](harness=HarnessName.PR_REVIEW, version=version, model=self.model)
 
     @override
     def run(self, request: AgentRequest[CodeReviewEntry], /) -> AgentResult:

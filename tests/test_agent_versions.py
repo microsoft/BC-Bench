@@ -8,7 +8,8 @@ from bcbench_core.git import commit_changes, init_repo
 
 from bcbench.agent.bcal import get_bcal_version
 from bcbench.agent.claude import get_claude_version
-from bcbench.agent.pr_review import get_pr_review_version
+from bcbench.agent.pr_review import PRReviewHarness, get_pr_review_version
+from bcbench.agent.pr_review.agent import BC_ALAGENTS_COMMIT
 
 
 def test_claude_version_uses_the_evaluation_executable_resolver() -> None:
@@ -77,3 +78,13 @@ def test_engine_must_be_a_git_checkout(tmp_path: Path) -> None:
 def test_engine_path_is_required() -> None:
     with pytest.raises(AgentError, match="Engine root not configured"):
         get_pr_review_version(None)
+
+
+def test_evaluation_requires_the_pinned_engine_commit(engine_root: Path) -> None:
+    with pytest.raises(AgentError, match="pinned commit"):
+        PRReviewHarness(model="m", engine_path=engine_root).identity()
+
+
+def test_evaluation_reports_the_pinned_engine_commit() -> None:
+    with patch("bcbench.agent.pr_review.agent.get_pr_review_version", return_value=BC_ALAGENTS_COMMIT):
+        assert PRReviewHarness(model="m", engine_path=Path()).identity().version == BC_ALAGENTS_COMMIT
