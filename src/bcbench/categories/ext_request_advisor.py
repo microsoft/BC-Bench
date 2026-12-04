@@ -83,7 +83,6 @@ DEFINITION: CategoryDefinition[ExtRequestAdvisorEntry] = CategoryDefinition(
     evaluators=("lm_checklist",),
     core_score="test_passed",
     judge="lm-checklist",
-    runner="ubuntu-latest",
     requires_container=False,
     pass_bc_credentials=True,
     make=lambda _agent_config: ExtRequestAdvisorCategory(),

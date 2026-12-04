@@ -24,3 +24,6 @@ variables:
 - name: RepoPath
   value: $(Agent.TempDirectory)/testbed
   readonly: true
+- name: ResultsDir
+  value: $(Build.SourcesDirectory)/evaluation_results
+  readonly: true

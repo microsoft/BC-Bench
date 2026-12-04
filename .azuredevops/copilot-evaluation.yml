@@ -1,0 +1,104 @@
+# Evaluates GitHub Copilot CLI on one BC-Bench category: one entry per parallel job, then one job summarizes the run,
+# scores it with bc-eval (uploading full runs to Kusto) and pushes a leaderboard/<category>/<build ID> branch to merge.
+# Categories that need a BC container run on the Windows pool, the others on the Linux pool.
+# For repeated runs of the same configuration, queue the pipeline several times.
+trigger: none
+pr: none
+
+parameters:
+- name: category
+  displayName: Category
+  type: string
+  default: bug-fix
+  values:
+  - bug-fix
+  - test-generation
+  - code-review
+  - data-query
+  - extensibility-request-advisor
+  - extensibility-request-implement
+  - extensibility-request-triage
+- name: model
+  displayName: Copilot model
+  type: string
+  default: gpt-5.6-luna
+  values:
+  - claude-sonnet-5
+  - claude-opus-5
+  - gpt-5.6-sol
+  - gpt-5.6-terra
+  - gpt-5.6-luna
+  - gpt-5.3-codex
+  - mai-code-1.1-flash
+  - gemini-3.7-flash
+- name: test_run
+  displayName: Test run (a few random entries; scores are not uploaded and no leaderboard branch is pushed)
+  type: boolean
+  default: true
+- name: al_mcp
+  displayName: Enable AL MCP server
+  type: boolean
+  default: false
+- name: al_lsp
+  displayName: Enable AL LSP server
+  type: boolean
+  default: false
+- name: bc_mcp
+  displayName: Enable the Business Central MCP server
+  type: boolean
+  default: false
+- name: max_parallel
+  displayName: Maximum entries running at the same time
+  type: number
+  default: 20
+
+variables:
+- template: /.azuredevops/templates/variables.yml@self
+# Copilot authenticates as a GitHub App whose private key stays in Key Vault (copilot/copilot-github-app-token.yml@PipelineTemplates).
+# The group holds the app's details: copilot_app_client_id, copilot_app_key_vault_name, copilot_app_key_name,
+# copilot_app_owner, copilot_app_repository and copilot_app_host.
+- group: BC-Bench - Copilot
+# Its identity signs with the app's Key Vault key (Key Vault Crypto User).
+- name: copilot_app_service_connection
+  value: ccea9267-20da-45d4-8ec4-ab78bb8e35aa # 1es-d365bc-agentpool-nonprod-build
+  readonly: true
+# The pool VMs' managed identity has no access to the eval resources: bc-eval must use the Azure CLI that AzureCLI@2 signs in.
+- name: AZURE_TOKEN_CREDENTIALS
+  value: AzureCliCredential
+  readonly: true
+
+resources:
+  repositories:
+  - repository: 1esPipelines
+    type: git
+    name: 1ESPipelineTemplates/1ESPipelineTemplates
+    ref: refs/tags/release
+  - repository: PipelineTemplates
+    type: git
+    name: Infrastructure-PipelineTemplates
+    ref: refs/heads/master
+  # Internal dataset repository, cloned by scripts/Setup-ContainerAndRepository.ps1 with the build identity's token.
+  # Jobs that clone it declare `uses`, which grants that token access without checking it out.
+  - repository: NAV
+    type: git
+    name: Dynamics SMB/NAV
+
+extends:
+  template: /.azuredevops/templates/pipeline.yml@self
+  parameters:
+    stages:
+    - stage: evaluate
+      displayName: Copilot ${{ parameters.model }} on ${{ parameters.category }}${{ iif(parameters.test_run, ' (test run)', '') }}
+      jobs:
+      - template: /.azuredevops/templates/copilot-evaluation-jobs.yml@self
+        parameters:
+          category: ${{ parameters.category }}
+          model: ${{ parameters.model }}
+          test_run: ${{ parameters.test_run }}
+          al_mcp: ${{ parameters.al_mcp }}
+          al_lsp: ${{ parameters.al_lsp }}
+          bc_mcp: ${{ parameters.bc_mcp }}
+          max_parallel: ${{ parameters.max_parallel }}
+          # Must match EvaluationCategory.requires_container and requires_repo.
+          container: ${{ in(parameters.category, 'bug-fix', 'test-generation', 'data-query') }}
+          skip_repo: ${{ in(parameters.category, 'data-query') }}

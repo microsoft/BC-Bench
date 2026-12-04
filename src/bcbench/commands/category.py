@@ -27,16 +27,3 @@ def bceval_config(category: EvaluationCategoryOption) -> None:
     if ("lm_checklist" in category.evaluators) and (category.judge_model is not None):
         outputs["judge_model"] = category.judge_model
     write_step_outputs(get_config().env.ci, outputs)
-
-
-@category_app.command("runtime-config")
-def runtime_config(category: EvaluationCategoryOption) -> None:
-    """Emit the GitHub Actions runner label and environment requirements for a category."""
-    write_step_outputs(
-        get_config().env.ci,
-        {
-            "runner": category.runner,
-            "requires-container": str(category.requires_container).lower(),
-            "requires-repo": str(category.requires_repo).lower(),
-        },
-    )
