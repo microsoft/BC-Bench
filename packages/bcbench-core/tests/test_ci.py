@@ -27,12 +27,12 @@ def test_step_outputs_reject_multiline_values(tmp_path):
 
 
 def test_azure_pipelines_job_matrix_names_every_job_validly_and_uniquely():
-    values = ["owner__repo-1", "owner__repo_1", "x" * 200]
+    values = ["owner__repo-1", "owner__repo_1", "café-1", "x" * 200]
 
     matrix = json.loads(job_matrix(AzurePipelines(), values, "EntryId"))
 
     assert [configuration["EntryId"] for configuration in matrix.values()] == values
-    assert all(re.fullmatch(r"\w{1,100}", name) for name in matrix)
+    assert all(re.fullmatch(r"[A-Za-z0-9_]{1,100}", name) for name in matrix)
 
 
 def test_github_actions_job_matrix_is_the_list_of_values(tmp_path):

@@ -97,7 +97,7 @@ class EnvironmentConfig:
 
 def _detect_ci() -> CI | None:
     if os.getenv("GITHUB_ACTIONS") == "true":
-        return GitHubActions(output_file=Path(os.environ["GITHUB_OUTPUT"]))
+        return GitHubActions(output_file=Path(output) if (output := os.getenv("GITHUB_OUTPUT")) else None)
     if os.getenv("TF_BUILD") == "True":
         return AzurePipelines()
     return None

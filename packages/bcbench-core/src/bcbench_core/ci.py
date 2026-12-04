@@ -19,8 +19,8 @@ logger = logging.getLogger(__name__)
 
 @dataclass(frozen=True)
 class GitHubActions:
-    # $GITHUB_OUTPUT: the file the current step writes its outputs to
-    output_file: Path
+    # $GITHUB_OUTPUT: the file the current step writes its outputs to, if GitHub provides one
+    output_file: Path | None
 
 
 @dataclass(frozen=True)
@@ -44,7 +44,7 @@ def _emit(line: str) -> None:
 
 
 def write_step_outputs(ci: CI | None, outputs: Mapping[str, str]) -> None:
-    """Expose outputs of the current step to later steps and jobs; outside CI, log that they are skipped.
+    """Expose outputs of the current step to later steps and jobs; without a place to write them, log that they are skipped.
 
     GitHub Actions: ``steps.<id>.outputs.<name>``. Azure Pipelines: ``dependencies.<job>.outputs['<step name>.<name>']``.
 
@@ -55,9 +55,11 @@ def write_step_outputs(ci: CI | None, outputs: Mapping[str, str]) -> None:
         raise ValueError(f"Step outputs must be single-line: {', '.join(multiline)}")
 
     match ci:
-        case GitHubActions(output_file=output_file):
+        case GitHubActions(output_file=Path() as output_file):
             with output_file.open("a", encoding="utf-8") as file:
                 file.writelines(f"{name}={value}\n" for name, value in outputs.items())
+        case GitHubActions():
+            logger.warning("GitHub Actions provided no $GITHUB_OUTPUT; skipping step outputs: %s", ", ".join(outputs))
         case AzurePipelines():
             for name, value in outputs.items():
                 _emit(f"##vso[task.setvariable variable={name};isOutput=true]{escape_azure_pipelines(value)}")
@@ -70,11 +72,11 @@ def job_matrix(ci: CI | None, values: Sequence[str], variable: str) -> str:
 
     GitHub Actions takes the list of values (``matrix: <key>: ${{ fromJson(...) }}``), as does anything outside CI.
     Azure Pipelines takes one named configuration per job, setting `variable`; the names, which name the jobs, keep only
-    letters, digits and underscores.
+    ASCII letters, digits and underscores.
     """
     match ci:
         case AzurePipelines():
-            return json.dumps({f"j{n:03d}_{re.sub(r'\W', '_', value)}"[:100]: {variable: value} for n, value in enumerate(values, 1)})
+            return json.dumps({f"j{n:03d}_{re.sub(r'\W', '_', value, flags=re.ASCII)}"[:100]: {variable: value} for n, value in enumerate(values, 1)})
         case GitHubActions() | None:
             return json.dumps(list(values))
 

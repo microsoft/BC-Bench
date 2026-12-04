@@ -27,6 +27,16 @@ def test_bceval_config_writes_nothing_to_stdout_when_no_github_output(monkeypatc
     assert "core_score=" not in result.stdout
 
 
+def test_bceval_config_skips_outputs_when_github_actions_provides_no_output_file(monkeypatch):
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    monkeypatch.delenv("GITHUB_OUTPUT", raising=False)
+
+    result = runner.invoke(app, ["category", "bceval-config", "--category", "bug-fix"])
+
+    assert result.exit_code == 0
+    assert "evaluators=" not in result.stdout
+
+
 def test_bceval_config_appends_to_github_output_file_when_set(tmp_path, monkeypatch):
     output_file = tmp_path / "gh_output"
     output_file.write_text("pre_existing=keep\n", encoding="utf-8")
