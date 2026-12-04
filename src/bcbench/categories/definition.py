@@ -1,6 +1,6 @@
 """Category-owned facts and behaviour, replacing the per-property lookup tables on `EvaluationCategory`."""
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
@@ -10,7 +10,7 @@ from bcbench_core.evaluation import Category
 
 from bcbench.dataset import BaseDatasetEntry
 from bcbench.results import BaseEvaluationResult, EvaluationResultSummary, LeaderboardAggregate
-from bcbench.types import AgentConfig, DatasetTier, EvaluationCategory, EvaluationContext
+from bcbench.types import AgentConfig, EvaluationCategory, EvaluationContext
 
 __all__ = ["CategoryDefinition", "Judge", "Runner"]
 
@@ -24,7 +24,7 @@ type Judge = Literal["code-review", "lm-checklist"]
 @dataclass(frozen=True)
 class CategoryDefinition[E: BaseDatasetEntry]:
     category: EvaluationCategory
-    dataset_files: Mapping[DatasetTier, str]
+    dataset_file: str
     entry_type: type[E]
     result_type: type[BaseEvaluationResult]
     # Per-run summaries and their multi-run leaderboard aggregates
@@ -43,10 +43,8 @@ class CategoryDefinition[E: BaseDatasetEntry]:
     # Builds the category's behaviour from the agent config; it is then evaluated once per `EvaluationContext`
     make: Callable[[AgentConfig], Category[EvaluationContext[E], BaseEvaluationResult]]
 
-    def dataset_path(self, dataset_dir: Path, tier: DatasetTier) -> Path:
-        if tier not in self.dataset_files:
-            raise ValueError(f"{self.category.value} has no {tier.value} dataset")
-        return dataset_dir / self.dataset_files[tier]
+    def dataset_path(self, dataset_dir: Path) -> Path:
+        return dataset_dir / self.dataset_file
 
     def timeout_result(self, context: EvaluationContext[E], observed: AgentResult) -> BaseEvaluationResult:
         """The result for an agent that timed out, which is not graded; `on_timeout` for `evaluate_task`."""

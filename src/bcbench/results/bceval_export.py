@@ -41,7 +41,7 @@ def write_bceval_results(
     git_ref: str | None = None,
 ) -> None:
     """Write results into a JSONL file for bceval consumption."""
-    dataset_entries: list[BaseDatasetEntry] = category.entry_class.load(category.dataset_path(results[0].tier))
+    dataset_entries: list[BaseDatasetEntry] = category.entry_class.load(category.dataset_path())
     benchmark_version = get_benchmark_version()
 
     output_file = out_dir / output_filename
@@ -59,7 +59,6 @@ def write_bceval_results(
 
             metadata: dict[str, Any] = {
                 "model": result.model,
-                "tier": result.tier,
                 **matched_entry.metadata.model_dump(mode="json"),
                 "agent_version": result.agent_version,
                 **result.export_metadata,

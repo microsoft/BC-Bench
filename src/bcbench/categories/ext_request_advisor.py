@@ -17,7 +17,7 @@ from bcbench.operations import setup_repo_prebuild
 from bcbench.results.base import JudgeBasedEvaluationResult
 from bcbench.results.leaderboard import JudgeBasedLeaderboardAggregate
 from bcbench.results.summary import JudgeBasedEvaluationResultSummary
-from bcbench.types import Checklist, ChecklistAssertion, DatasetTier, EvaluationCategory, EvaluationContext
+from bcbench.types import Checklist, ChecklistAssertion, EvaluationCategory, EvaluationContext
 
 logger = logging.getLogger(__name__)
 
@@ -75,7 +75,7 @@ class ExtRequestAdvisorCategory(Category[EvaluationContext[ExtRequestAdvisorEntr
 
 DEFINITION: CategoryDefinition[ExtRequestAdvisorEntry] = CategoryDefinition(
     category=EvaluationCategory.EXT_REQUEST_ADVISOR,
-    dataset_files={DatasetTier.GOLD: "extensibility_request_advisor.jsonl"},
+    dataset_file="extensibility_request_advisor.jsonl",
     entry_type=ExtRequestAdvisorEntry,
     result_type=JudgeBasedEvaluationResult,
     summary_type=JudgeBasedEvaluationResultSummary,

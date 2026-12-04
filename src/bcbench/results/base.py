@@ -10,7 +10,7 @@ from bcbench_core.agent.harness import AgentResult
 from pydantic import BaseModel, JsonValue, model_validator
 
 from bcbench.dataset import BaseDatasetEntry
-from bcbench.types import AnyAgentMetrics, DatasetTier, EvaluationCategory, EvaluationContext
+from bcbench.types import AnyAgentMetrics, EvaluationCategory, EvaluationContext
 
 logger = logging.getLogger(__name__)
 
@@ -26,7 +26,6 @@ class BaseEvaluationResult(BaseModel):
     model: str
     agent_name: str
     category: EvaluationCategory
-    tier: DatasetTier = DatasetTier.GOLD
     agent_version: str | None = None
     transcript: dict[str, JsonValue] | None = None
 
@@ -53,7 +52,6 @@ class BaseEvaluationResult(BaseModel):
             "project": context.entry.extract_project_name(),
             "model": (context.agent.model or "").replace(".", "-"),
             "category": context.category,
-            "tier": context.tier,
             "agent_name": context.agent.harness,
             "agent_version": context.agent.version,
             "metrics": agent_result.metrics,

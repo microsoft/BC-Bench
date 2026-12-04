@@ -197,7 +197,7 @@ def agent_command_category(tmp_path):
             harness.run(context.agent_request())
 
     return entry, SimpleNamespace(
-        dataset_path=lambda _tier=None: tmp_path / "dataset.jsonl",
+        dataset_path=lambda: tmp_path / "dataset.jsonl",
         entry_class=EntryClass,
         definition=None,
         pipeline=lambda _agent_config: Pipeline(),

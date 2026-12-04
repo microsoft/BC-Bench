@@ -24,7 +24,6 @@ from bcbench.cli_options import (
     PRReviewEnginePath,
     RepoPath,
     RunId,
-    TierOption,
     resolve_evaluation_runtime,
 )
 from bcbench.config import get_config
@@ -36,7 +35,7 @@ from bcbench.github_actions import github_log_group
 from bcbench.paths import SHARED_CONFIG_FILE
 from bcbench.results import BaseEvaluationResult, JudgeBasedEvaluationResult
 from bcbench.results.base import RESULT_FILE_SUFFIX
-from bcbench.types import AgentConfig, DatasetTier, EvaluationCategory, EvaluationContext
+from bcbench.types import AgentConfig, EvaluationCategory, EvaluationContext
 
 logger = logging.getLogger(__name__)
 _config = get_config()
@@ -48,7 +47,6 @@ evaluate_app = typer.Typer(help="Evaluate agents on benchmark datasets")
 def evaluate_copilot(
     entry_id: Annotated[str, typer.Argument(help="Entry ID to run")],
     category: EvaluationCategoryOption,
-    tier: TierOption = DatasetTier.GOLD,
     container_name: ContainerName = "",
     username: ContainerUsername = "",
     password: ContainerPassword = "",
@@ -83,7 +81,7 @@ def evaluate_copilot(
         al_lsp=al_lsp,
         bc_mcp=bc_mcp,
     )
-    entry = category.entry_class.load(category.dataset_path(tier), entry_id=entry_id)[0]
+    entry = category.entry_class.load(category.dataset_path(), entry_id=entry_id)[0]
     agent_config = AgentConfig.from_file(config_path)
     harness = CopilotHarness(model=model, category=category, agent_config=agent_config, plugin_root=_config.paths.plugin_root, runtime=runtime)
     run_dir = prepare_run_dir(output_dir, run_id)
@@ -97,7 +95,6 @@ def evaluate_copilot(
         container=runtime.container if runtime else None,
         agent=harness.identity(),
         category=category,
-        tier=tier,
     )
 
     if (definition := category.definition) is None:
@@ -116,7 +113,6 @@ def evaluate_copilot(
 def evaluate_claude_code(
     entry_id: Annotated[str, typer.Argument(help="Entry ID to run")],
     category: EvaluationCategoryOption,
-    tier: TierOption = DatasetTier.GOLD,
     container_name: ContainerName = "",
     username: ContainerUsername = "",
     password: ContainerPassword = "",
@@ -151,7 +147,7 @@ def evaluate_claude_code(
         al_lsp=al_lsp,
         bc_mcp=bc_mcp,
     )
-    entry = category.entry_class.load(category.dataset_path(tier), entry_id=entry_id)[0]
+    entry = category.entry_class.load(category.dataset_path(), entry_id=entry_id)[0]
     agent_config = AgentConfig.from_file(config_path)
     harness = ClaudeHarness(model=model, category=category, agent_config=agent_config, plugin_root=_config.paths.plugin_root, runtime=runtime)
     run_dir = prepare_run_dir(output_dir, run_id)
@@ -165,7 +161,6 @@ def evaluate_claude_code(
         container=runtime.container if runtime else None,
         agent=harness.identity(),
         category=category,
-        tier=tier,
     )
 
     if (definition := category.definition) is None:
@@ -225,7 +220,6 @@ def evaluate_pr_review(
 @evaluate_app.command("bcal")
 def evaluate_bcal(
     entry_id: Annotated[str, typer.Argument(help="Entry ID to run")],
-    tier: TierOption = DatasetTier.GOLD,
     repo_path: RepoPath = _config.paths.evaluation_results_path,
     output_dir: OutputDir = _config.paths.evaluation_results_path,
     run_id: RunId = "bcal_test_run",
@@ -238,7 +232,7 @@ def evaluate_bcal(
     To only run the agent to generate AL code without building, use 'bcbench run bcal' instead.
     """
     category = EvaluationCategory.NL2AL
-    entry: NL2ALEntry = cast(NL2ALEntry, category.entry_class.load(category.dataset_path(tier), entry_id=entry_id)[0])
+    entry: NL2ALEntry = cast(NL2ALEntry, category.entry_class.load(category.dataset_path(), entry_id=entry_id)[0])
     run_dir = prepare_run_dir(output_dir, run_id)
     harness = BCalHarness(BCalBackendConfig(command=llm_command, model=llm_model))
 
@@ -251,7 +245,6 @@ def evaluate_bcal(
         container=None,
         agent=harness.identity(),
         category=category,
-        tier=tier,
     )
 
     pipeline = NL2ALPipeline()
