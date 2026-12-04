@@ -30,7 +30,7 @@ jobs:
 - job: evaluate
   displayName: Evaluate
   dependsOn: list_entries
-  condition: and(succeeded(), ne(dependencies.list_entries.outputs['entries.count'], '0'))
+  condition: and(succeeded(), ne(dependencies.list_entries.outputs['dataset.entries'], '{}'))
   timeoutInMinutes: 180
   ${{ if not(parameters.skip_repo) }}:
     uses:
@@ -41,7 +41,7 @@ jobs:
       name: $(eval_pool_windows)
       os: windows
   strategy:
-    matrix: $[ dependencies.list_entries.outputs['entries.matrix'] ]
+    matrix: $[ dependencies.list_entries.outputs['dataset.entries'] ]
     maxParallel: ${{ parameters.max_parallel }}
   templateContext:
     outputs:
@@ -175,16 +175,13 @@ jobs:
   templateContext:
     outputs:
     # Each attempt has its own name, so a re-run summarize job can publish again.
+    # A full run's evaluation_summary.json goes to the leaderboard with `bcbench result update`.
     - output: pipelineArtifact
       displayName: Publish the evaluation summary
       condition: always()
       targetPath: $(SummaryDir)
       artifactName: summary_$(System.JobAttempt)
   steps:
-  - checkout: self
-    # The leaderboard step pushes a branch with the pipeline's GitHub connection.
-    persistCredentials: true
-
   - bash: mkdir -p "$(SummaryDir)"
     displayName: Create the summary folder
 
@@ -209,6 +206,11 @@ jobs:
     displayName: Summarize results
     workingDirectory: $(Build.SourcesDirectory)
 
+  - bash: uv run bcbench category bceval-config --category "${{ parameters.category }}"
+    name: bceval
+    displayName: Resolve the bc-eval configuration
+    workingDirectory: $(Build.SourcesDirectory)
+
   # bc-eval comes from the internal Python feed.
   - task: PipAuthenticate@1
     displayName: Authenticate with BC_PythonFeed
@@ -221,6 +223,9 @@ jobs:
     env:
       EVALUATION_AGENT: GitHub Copilot CLI
       EVALUATION_MODEL: ${{ parameters.model }}
+      EVALUATORS: $(bceval.evaluators)
+      CORE_SCORE: $(bceval.core_score)
+      JUDGE_MODEL: $(bceval.judge_model)
     inputs:
       azureSubscription: dynamicssmb2-Dynamics SMB-NavInfrastructure-Test
       scriptType: bash
@@ -228,16 +233,10 @@ jobs:
       workingDirectory: $(Build.SourcesDirectory)
       inlineScript: |
         set -euo pipefail
-        # bcbench writes step outputs in the GitHub Actions format.
-        export GITHUB_OUTPUT="$(mktemp)"
-        uv run bcbench category bceval-config --category "${{ parameters.category }}"
-        while IFS='=' read -r key value; do declare "bceval_${key}=${value}"; done < "$GITHUB_OUTPUT"
-        export JUDGE_MODEL="${bceval_judge_model:-}"
-
-        uv tool install bc-eval==0.11.0 --python $(python_version) --index "$PIP_INDEX_URL"
+        uv tool install bc-eval==0.11.0 --python 3.13 --index "$PIP_INDEX_URL"
 
         branch="${BUILD_SOURCEBRANCH#refs/heads/}"
-        run_tags="${EVALUATION_AGENT},${EVALUATION_MODEL//./-},${branch//./-},tier-gold"
+        run_tags="${EVALUATION_AGENT},${EVALUATION_MODEL//./-},${branch//./-}"
         bceval metrics calculate \
           --feature-name "BC-Bench" \
           --eval-suite-name "${{ parameters.category }}" \
@@ -246,23 +245,7 @@ jobs:
           --source "$(Build.SourceVersion)" \
           --input-file "$(SummaryDir)/bceval_results.jsonl" \
           --evaluator-definitions "$(Build.SourcesDirectory)/evaluator/scores.py" \
-          --evaluators "$bceval_evaluators" \
-          --core-score "$bceval_core_score" \
+          --evaluators "$EVALUATORS" \
+          --core-score "$CORE_SCORE" \
           --metric-definitions "$(Build.SourcesDirectory)/evaluator/metrics.py" \
           --metrics "bc_bench_metrics" ${{ iif(parameters.test_run, '', '--storage kusto') }}
-
-  - ${{ if not(parameters.test_run) }}:
-    - bash: |
-        set -euo pipefail
-        branch="leaderboard/${{ parameters.category }}/$(Build.BuildId)"
-        git config user.name "BC-Bench pipeline"
-        git config user.email "bc-bench-pipeline@users.noreply.github.com"
-        git fetch --no-tags origin main
-        git checkout -b "$branch" FETCH_HEAD
-        uv run bcbench result update "$(SummaryDir)/evaluation_summary.json"
-        git add "docs/_data/${{ parameters.category }}.json"
-        git commit -m "Update leaderboard: GitHub Copilot CLI (${{ parameters.model }}) - Build $(Build.BuildId)"
-        git push origin "$branch"
-        echo "Merge $branch to publish the run to the leaderboard."
-      displayName: Push a leaderboard branch
-      workingDirectory: $(Build.SourcesDirectory)

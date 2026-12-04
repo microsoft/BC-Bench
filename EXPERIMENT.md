@@ -133,7 +133,7 @@ Review the summary in the pipeline log. If anything looks off (unexpected errors
 
 Agent runs are noisy, so a single number isn't trustworthy. For results you intend to publish or compare, queue the same full run several times (typically 5 in total). Queue them from the same commit, so every run evaluates the same configuration.
 
-Each full run uploads its scores and pushes a `leaderboard/<category>/<build ID>` branch. Merge those branches to publish to the leaderboard.
+Each full run uploads its scores and publishes its `evaluation_summary.json` in the `summary_<attempt>` pipeline artifact. To publish a run to the leaderboard, download it and open a PR with the result of `uv run bcbench result update <path>/evaluation_summary.json`.
 
 ### 6. Reviewing results
 

@@ -1,5 +1,5 @@
 # Evaluates GitHub Copilot CLI on one BC-Bench category: one entry per parallel job, then one job summarizes the run,
-# scores it with bc-eval (uploading full runs to Kusto) and pushes a leaderboard/<category>/<build ID> branch to merge.
+# scores it with bc-eval (uploading full runs to Kusto) and publishes its evaluation_summary.json for the leaderboard.
 # Categories that need a BC container run on the Windows pool, the others on the Linux pool.
 # For repeated runs of the same configuration, queue the pipeline several times.
 trigger: none
@@ -32,7 +32,7 @@ parameters:
   - mai-code-1.1-flash
   - gemini-3.7-flash
 - name: test_run
-  displayName: Test run (a few random entries; scores are not uploaded and no leaderboard branch is pushed)
+  displayName: Test run (a few random entries; scores are not uploaded)
   type: boolean
   default: true
 - name: al_mcp

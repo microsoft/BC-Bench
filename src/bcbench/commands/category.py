@@ -19,11 +19,12 @@ def list_categories() -> None:
 
 @category_app.command("bceval-config")
 def bceval_config(category: EvaluationCategoryOption) -> None:
-    """Emit the bc-eval evaluator list and core score for a category as CI step outputs."""
+    """Emit the bc-eval evaluator list, core score and LM checklist judge model (empty if none) for a category as CI step outputs."""
+    judge_model: str | None = category.judge_model if "lm_checklist" in category.evaluators else None
+    # Always emitted, so pipelines can reference it unconditionally
     outputs: dict[str, str] = {
         "evaluators": ",".join(category.evaluators),
         "core_score": category.core_score,
+        "judge_model": judge_model or "",
     }
-    if ("lm_checklist" in category.evaluators) and (category.judge_model is not None):
-        outputs["judge_model"] = category.judge_model
     write_step_outputs(get_config().env.ci, outputs)
