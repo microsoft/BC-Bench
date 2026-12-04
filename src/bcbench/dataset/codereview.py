@@ -5,7 +5,7 @@ from typing import Annotated, Self, override
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from bcbench.dataset.dataset_entry import EntryMetadata, RepoGroundedEntry
+from bcbench.dataset.dataset_entry import EntryMetadata, PatchedRepoEntry
 
 # BCQuality knowledge article id, formatted as `<domain>/<slug>` (e.g. `security/hardcoded-secret`).
 ArticleId = Annotated[str, Field(pattern=r"^[a-z0-9][a-z0-9-]*/[a-z0-9][a-z0-9-]*$")]
@@ -98,7 +98,7 @@ class CodeReviewEntryMetadata(EntryMetadata):
     articles: list[ArticleId] = Field(default_factory=list)
 
 
-class CodeReviewEntry(RepoGroundedEntry):
+class CodeReviewEntry(PatchedRepoEntry):
     """Dataset entry for the code-review category."""
 
     metadata: CodeReviewEntryMetadata = Field(default_factory=CodeReviewEntryMetadata)

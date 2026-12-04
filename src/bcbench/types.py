@@ -72,7 +72,8 @@ type RepoSlug = Annotated[str, StringConstraints(pattern=r"^[a-zA-Z0-9_-]+/[a-zA
 
 
 class PRReviewMetrics(AgentMetrics):
-    kind: Literal["pr-review"] = "pr-review"
+    # Keep the shared metrics contract while giving Pydantic's union a distinct tag.
+    kind: Literal["pr-review"] = "pr-review"  # ty: ignore[incompatible-attribute-override]
 
     cached_tokens: int | None = Field(default=None, ge=0)
     cache_creation_tokens: int | None = Field(default=None, ge=0)

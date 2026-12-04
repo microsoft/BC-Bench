@@ -29,8 +29,6 @@ ADVISOR_RESULT_FILE = "advisor_result.json"
 class ExtRequestAdvisorEntry(RepoGroundedEntry):
     """Single-shot proxy for preparing a Business Central extensibility request."""
 
-    patch: str | None = None
-
     title: Annotated[str, Field(min_length=1)]
     description: Annotated[str, Field(min_length=1)]
     comments: str = ""

@@ -267,7 +267,7 @@ class CodeReviewResult(JudgeScoredEvaluationResult):
         }
 
 
-class CodeReviewResultSummary(JudgeBasedEvaluationResultSummary):
+class CodeReviewResultSummary(JudgeBasedEvaluationResultSummary[float | None]):
     """
     Summary for the code-review category.
 

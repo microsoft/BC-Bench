@@ -22,7 +22,7 @@ PROBLEM_STATEMENT_FILE = "README.md"
 # The problem statement folder is copied here in the agent's workspace; task image links are rewritten to match
 WORKSPACE_PROBLEM_DIR = "problem"
 
-__all__ = ["BaseDatasetEntry", "BugFixEntry", "DataQueryEntry", "NL2ALEntry", "RepoGroundedEntry", "TestGenEntry"]
+__all__ = ["BaseDatasetEntry", "BugFixEntry", "DataQueryEntry", "NL2ALEntry", "PatchedRepoEntry", "RepoGroundedEntry", "TestGenEntry"]
 
 
 class EntryMetadata(BaseModel):
@@ -123,7 +123,7 @@ class RepoGroundedEntry(BaseDatasetEntry):
 
     repo: RepoSlug = "microsoft/BCApps"
     base_commit: CommitSha
-    patch: Annotated[str, Field(min_length=1, pattern=r"^[^\x00]*$")]
+    patch: str | None = None
 
     @property
     @override
@@ -140,7 +140,11 @@ class RepoGroundedEntry(BaseDatasetEntry):
         return readme_path.read_text(encoding="utf-8")
 
 
-class _BugFixTestGenBase(RepoGroundedEntry):
+class PatchedRepoEntry(RepoGroundedEntry):
+    patch: str = Field(min_length=1, pattern=r"^[^\x00]*$")
+
+
+class _BugFixTestGenBase(PatchedRepoEntry):
     """Shared schema for bug-fix and test-generation entries (same JSONL, different semantics)."""
 
     fail_to_pass: Annotated[list[TestEntry], Field(alias="FAIL_TO_PASS", min_length=1)]

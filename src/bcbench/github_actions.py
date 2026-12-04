@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import logging
 import os
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -39,7 +39,7 @@ def write_step_outputs(outputs: dict[str, str]) -> None:
 
 
 @contextmanager
-def github_log_group(title: str) -> Iterator[None]:
+def github_log_group(title: str) -> Generator[None]:
     in_actions: bool = get_config().env.github_actions
 
     if in_actions:

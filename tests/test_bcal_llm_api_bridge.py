@@ -37,7 +37,7 @@ def fake_azure_identity(monkeypatch):
     azure_pkg = types.ModuleType("azure")
     azure_pkg.__path__ = []
     identity_mod = types.ModuleType("azure.identity")
-    identity_mod.CertificateCredential = _StubCertCredential  # ty: ignore[unresolved-attribute]
+    monkeypatch.setattr(identity_mod, "CertificateCredential", _StubCertCredential, raising=False)
     monkeypatch.setitem(sys.modules, "azure", azure_pkg)
     monkeypatch.setitem(sys.modules, "azure.identity", identity_mod)
 
@@ -74,8 +74,8 @@ def fake_llm_api(monkeypatch):
     modules = {name: types.ModuleType(name) for name in ("bc_eval", "bc_eval.llm", "bc_eval.llm.llm_api")}
     modules["bc_eval"].__path__ = []
     modules["bc_eval.llm"].__path__ = []
-    modules["bc_eval.llm.llm_api"].LlmApiSettings = _Settings  # ty: ignore[unresolved-attribute]
-    modules["bc_eval.llm.llm_api"].create_llm_api_client = _create_llm_api_client  # ty: ignore[unresolved-attribute]
+    monkeypatch.setattr(modules["bc_eval.llm.llm_api"], "LlmApiSettings", _Settings, raising=False)
+    monkeypatch.setattr(modules["bc_eval.llm.llm_api"], "create_llm_api_client", _create_llm_api_client, raising=False)
     for name, module in modules.items():
         monkeypatch.setitem(sys.modules, name, module)
     return calls
