@@ -1,0 +1,16 @@
+# Installs PowerShell 7 (pwsh), which the Windows pool image lacks, as a .NET tool.
+# Also leaves the .NET 10 SDK and ~/.dotnet/tools on PATH for later .NET tool installs.
+steps:
+- task: UseDotNet@2
+  displayName: Install .NET 10 SDK
+  inputs:
+    packageType: sdk
+    version: 10.x
+
+- powershell: |
+    $ErrorActionPreference = 'Stop'
+    dotnet tool install --global PowerShell --version $(powershell_version) --source $(nuget_index)
+    if ($LASTEXITCODE -ne 0) { throw "PowerShell 7 install failed (exit code $LASTEXITCODE)." }
+    Write-Host "##vso[task.prependpath]$HOME\.dotnet\tools"
+  displayName: Install PowerShell 7
+  retryCountOnTaskFailure: 3

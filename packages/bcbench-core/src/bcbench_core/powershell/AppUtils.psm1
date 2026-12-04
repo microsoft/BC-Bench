@@ -45,9 +45,7 @@ function Invoke-AppBuildAndPublish {
     )
 
     try {
-        if ($env:CI) {
-            Write-Output "::group::Compiling app: $appProjectFolder"
-        }
+        Start-CILogGroup "Compiling app: $appProjectFolder"
 
         [string] $outputPath = Join-Path $appProjectFolder "output"
         Remove-Item -Path "$outputPath\*" -Force -Recurse -ErrorAction SilentlyContinue
@@ -73,9 +71,7 @@ function Invoke-AppBuildAndPublish {
             $compileOutput = Compile-AppInBcContainer @compileParams 2>&1
         }
 
-        if ($env:CI) {
-            Write-Output "::endgroup::"
-        }
+        Stop-CILogGroup
         Write-Log "Publishing and syncing app from: $outputPath" -Level Info
 
         # Get the compiled result app file
@@ -176,7 +172,8 @@ function Invoke-BCTest {
             Write-Log "Tests passed for Codeunit $codeunitID" -Level Success
         }
         else {
-            Write-Log "Tests failed for Codeunit $codeunitID" -Level Error
+            # Not an error by itself: Invoke-DatasetTests checks the result against the expectation
+            Write-Log "Tests failed for Codeunit $codeunitID" -Level Info
         }
 
         return $testPassed
@@ -218,16 +215,12 @@ function Invoke-DatasetTests {
         [ValidateSet('Pass', 'Fail')]
         [string] $expectation
     )
-    if ($env:CI) {
-        Write-Output "::group::Running Tests for: $($testEntries.CodeunitID), expectation: $expectation"
-    }
+    Start-CILogGroup "Running Tests for: $($testEntries.CodeunitID), expectation: $expectation"
 
     if ($testEntries.Count -eq 0) {
         Write-Log "No test entries provided, skipping test execution" -Level Warning
 
-        if ($env:CI) {
-            Write-Output "::endgroup::"
-        }
+        Stop-CILogGroup
         return
     }
 
@@ -253,9 +246,7 @@ function Invoke-DatasetTests {
 
     Write-Log "Test expectation '$expectation' met successfully" -Level Success
 
-    if ($env:CI) {
-        Write-Output "::endgroup::"
-    }
+    Stop-CILogGroup
 }
 
 Export-ModuleMember -Function Invoke-AppBuildAndPublish, Invoke-BCTest, Invoke-DatasetTests

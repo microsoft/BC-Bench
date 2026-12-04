@@ -1,0 +1,85 @@
+# Verifies that every bug-fix entry still builds and its tests still run in a BC container against the pinned BC artifacts
+# (scripts/BCBenchArtifactPins.json), catching regressions from infrastructure changes.
+trigger: none
+pr: none
+
+schedules:
+- cron: "0 0 * * 0"
+  displayName: Weekly validation
+  branches:
+    include:
+    - main
+  always: true
+
+parameters:
+# Defaults apply to the scheduled run.
+- name: test_run
+  displayName: Test run (a few random entries)
+  type: boolean
+  default: false
+- name: max_parallel
+  displayName: Maximum entries running at the same time
+  type: number
+  default: 20
+
+variables:
+- template: /.azuredevops/templates/variables.yml@self
+
+resources:
+  repositories:
+  - repository: 1esPipelines
+    type: git
+    name: 1ESPipelineTemplates/1ESPipelineTemplates
+    ref: refs/tags/release
+  # Internal dataset repository, cloned by scripts/Setup-ContainerAndRepository.ps1 with the build identity's token.
+  # Jobs that clone it declare `uses`, which grants that token access without checking it out.
+  - repository: NAV
+    type: git
+    name: Dynamics SMB/NAV
+
+extends:
+  template: /.azuredevops/templates/pipeline.yml@self
+  parameters:
+    stages:
+    - stage: validate
+      displayName: Dataset validation${{ iif(parameters.test_run, ' (test run)', '') }}
+      jobs:
+      - template: /.azuredevops/templates/list-entries-job.yml@self
+        parameters:
+          category: bug-fix
+          test_run: ${{ parameters.test_run }}
+
+      - job: verify
+        displayName: Verify
+        dependsOn: list_entries
+        condition: and(succeeded(), ne(dependencies.list_entries.outputs['dataset.entries'], '{}'))
+        timeoutInMinutes: 120
+        uses:
+          repositories:
+          - NAV
+        pool:
+          name: $(eval_pool_windows)
+          os: windows
+        strategy:
+          matrix: $[ dependencies.list_entries.outputs['dataset.entries'] ]
+          maxParallel: ${{ parameters.max_parallel }}
+        steps:
+        - template: /.azuredevops/templates/install-powershell.yml@self
+
+        - template: /.azuredevops/templates/setup-bc.yml@self
+          parameters:
+            category: bug-fix
+
+        - task: PowerShell@2
+          displayName: Verify build and tests of $(EntryId)
+          timeoutInMinutes: 60
+          env:
+            ENTRY_ID: $(EntryId)
+            BC_SERVER_PASSWORD: $(BC_SERVER_PASSWORD)
+          inputs:
+            pwsh: true
+            targetType: inline
+            workingDirectory: $(Build.SourcesDirectory)
+            script: ./scripts/Verify-BuildAndTests.ps1 -InstanceId $env:ENTRY_ID -RepoPath ([IO.Path]::GetFullPath("$(RepoPath)"))
+
+        - template: /.azuredevops/templates/remove-bc-container.yml@self

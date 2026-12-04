@@ -1,0 +1,18 @@
+# Lists a category's dataset entries as a job matrix, one EntryId per job: output dataset.entries ("{}" when there are none).
+parameters:
+- name: category
+  type: string
+- name: test_run
+  type: boolean
+  default: false
+
+jobs:
+- job: list_entries
+  displayName: List entries
+  steps:
+  - template: /.azuredevops/templates/setup-python.yml@self
+
+  - bash: uv run bcbench dataset list --category "${{ parameters.category }}" --step-output entries ${{ iif(parameters.test_run, '--test-run', '') }}
+    name: dataset
+    displayName: List ${{ parameters.category }} entries
+    workingDirectory: $(Build.SourcesDirectory)

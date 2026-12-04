@@ -75,6 +75,10 @@ class TestExtractTestErrors:
         assert "::group::" not in result
         assert "::error" not in result
 
+    def test_excludes_azure_pipelines_commands(self):
+        output = "##[group]Running Tests for: 1\nTestfunction A Failure\n##vso[task.logissue type=error]AppUtils.psm1 - Compilation failed\n##[endgroup]"
+        assert _extract_test_errors(output) == "Testfunction A Failure"
+
     def test_returns_empty_string_for_empty_input(self):
         assert _extract_test_errors("") == ""
 

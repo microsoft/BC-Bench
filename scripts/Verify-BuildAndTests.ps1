@@ -140,12 +140,7 @@ function Show-ValidationResults {
     Write-Log "Failed verifications: $failureCount" -Level $(if ($failureCount -gt 0) { "Error" } else { "Info" })
 
     $Results | Where-Object { $_.Status -eq "Failed" } | ForEach-Object {
-        if ($env:CI) {
-            Write-Host "::error title=Dataset Verification::Instance ID: $($_.InstanceId) - Message: $($_.Message)"
-        }
-        else {
-            Write-Log "Instance ID: $($_.InstanceId) - Message: $($_.Message)" -Level Error
-        }
+        Write-Log "Instance ID: $($_.InstanceId) - Message: $($_.Message)" -Level Error -Title "Dataset Verification"
     }
 
     return $failureCount
