@@ -226,6 +226,6 @@ mcp:
 # + BCQuality on the code-review category, including production parsing and filtering.
 # Generic Copilot and Claude runners use code-review-template above on the same category.
 # BC-ALAgents is the harness boundary and its configuration owns the BCQuality version.
-# The evaluation workflow pins BC-ALAgents through install-agent-harnesses.
+# Evaluations require the BC-ALAgents commit pinned in bcbench.agent.pr_review.agent.
 pr_review:
   min_severity: Medium

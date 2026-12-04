@@ -5,6 +5,7 @@ import pytest
 from typer.testing import CliRunner
 
 from bcbench.agent import PRReviewHarness
+from bcbench.agent.pr_review.agent import BC_ALAGENTS_COMMIT
 from bcbench.cli import app
 from bcbench.commands import evaluate as evaluate_commands
 from bcbench.commands import run as run_commands
@@ -62,7 +63,7 @@ def test_pr_review_evaluation_is_fixed_to_runner_and_category(tmp_path: Path) ->
     with (
         patch.object(CodeReviewEntry, "load", return_value=[object()]),
         patch.object(CodeReviewPipeline, "execute", side_effect=lambda context, harness: executions.append((context, harness))),
-        patch("bcbench.agent.pr_review.agent.get_pr_review_version", return_value="a" * 40) as get_version,
+        patch("bcbench.agent.pr_review.agent.get_pr_review_version", return_value=BC_ALAGENTS_COMMIT) as get_version,
     ):
         result = CliRunner().invoke(
             app,
@@ -85,7 +86,7 @@ def test_pr_review_evaluation_is_fixed_to_runner_and_category(tmp_path: Path) ->
     [(context, harness)] = executions
     assert harness == PRReviewHarness(model="gpt-5.6-luna", engine_path=tmp_path)
     assert context.agent.harness is HarnessName.PR_REVIEW
-    assert context.agent.version == "a" * 40
+    assert context.agent.version == BC_ALAGENTS_COMMIT
     assert context.category is EvaluationCategory.CODE_REVIEW
     assert context.agent.model == "gpt-5.6-luna"
     get_version.assert_called_once_with(tmp_path)
