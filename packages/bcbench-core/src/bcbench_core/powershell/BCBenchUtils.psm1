@@ -71,7 +71,7 @@ function Get-BCCredential {
 .PARAMETER RepoUrl
     Base URL of the repository (without authentication)
 .PARAMETER Token
-    Authentication token for repository access
+    Authentication token for repository access; omit it to clone a public repository anonymously
 .PARAMETER ClonePath
     Local path where repository should be cloned
 .PARAMETER MaxRetries
@@ -91,7 +91,7 @@ function Invoke-GitCloneWithRetry {
         [Parameter(Mandatory = $true)]
         [string]$RepoUrl,
 
-        [Parameter(Mandatory = $true)]
+        [Parameter(Mandatory = $false)]
         [string]$Token,
 
         [Parameter(Mandatory = $true)]
@@ -115,7 +115,7 @@ function Invoke-GitCloneWithRetry {
 
     # Extract domain and path from URL for authentication
     $uri = [System.Uri]$RepoUrl
-    $authenticatedUrl = "https://$($Token)@$($uri.Authority)$($uri.PathAndQuery)"
+    $authenticatedUrl = if ($Token) { "https://$($Token)@$($uri.Authority)$($uri.PathAndQuery)" } else { $RepoUrl }
 
     [int] $retryCount = 0
     [bool] $cloneSuccess = $false
