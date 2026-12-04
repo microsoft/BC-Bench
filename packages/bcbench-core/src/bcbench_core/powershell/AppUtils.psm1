@@ -172,7 +172,8 @@ function Invoke-BCTest {
             Write-Log "Tests passed for Codeunit $codeunitID" -Level Success
         }
         else {
-            Write-Log "Tests failed for Codeunit $codeunitID" -Level Error
+            # Not an error by itself: Invoke-DatasetTests checks the result against the expectation
+            Write-Log "Tests failed for Codeunit $codeunitID" -Level Info
         }
 
         return $testPassed

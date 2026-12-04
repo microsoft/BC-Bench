@@ -18,9 +18,9 @@ parameters:
 steps:
 - ${{ if not(parameters.skip_container) }}:
   - powershell: |
-      docker version
-      if ($LASTEXITCODE -ne 0) { throw "Docker is not available on this agent ($(Agent.Name)): BC containers need Docker with Windows containers." }
-    displayName: Check Docker
+      $os = if (Get-Command docker -ErrorAction SilentlyContinue) { docker version --format '{{.Server.Os}}' }
+      if ($os -ne 'windows') { throw "Docker on this agent ($(Agent.Name)) does not run Windows containers (server OS: '$os'): BC containers need them." }
+    displayName: Check Docker runs Windows containers
 
   # The PowerShell Gallery is blocked: DynamicsSMBPackages mirrors it.
   - task: DownloadPackage@1

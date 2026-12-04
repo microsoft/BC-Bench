@@ -223,12 +223,13 @@ function Invoke-GitCloneWithRetry {
             Write-Log "Repository cloned and checked out to commit $CommitSha successfully" -Level Success
         }
         catch {
-            Write-Log "Clone attempt $retryCount failed: $($_.Exception.Message)" -Level Error
             if ($retryCount -eq $MaxRetries) {
+                Write-Log "Clone attempt $retryCount failed: $($_.Exception.Message)" -Level Error
                 Write-Log "Failed to clone repository after $MaxRetries attempts" -Level Error
                 throw "Repository clone failed"
             }
             else {
+                Write-Log "Clone attempt $retryCount failed: $($_.Exception.Message)" -Level Warning
                 Write-Log "Retrying in $RetryDelaySeconds seconds..." -Level Warning
                 Start-Sleep -Seconds $RetryDelaySeconds
             }
