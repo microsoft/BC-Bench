@@ -238,16 +238,57 @@ function Invoke-GitCloneWithRetry {
 
 <#
 .SYNOPSIS
+    Gets the CI the script runs in: 'GitHubActions', 'AzurePipelines', or $null outside CI
+#>
+function Get-CIPlatform {
+    [CmdletBinding()]
+    [OutputType([string])]
+    param()
+
+    if ($env:GITHUB_ACTIONS -eq 'true') { return 'GitHubActions' }
+    if ($env:TF_BUILD -eq 'True') { return 'AzurePipelines' }
+    return $null
+}
+
+<#
+.SYNOPSIS
+    Starts a collapsible log group in CI; does nothing outside CI. End it with Stop-CILogGroup.
+#>
+function Start-CILogGroup {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true, Position = 0)]
+        [string]$Title
+    )
+
+    switch (Get-CIPlatform) {
+        'GitHubActions' { Write-Host "::group::$Title" }
+        'AzurePipelines' { Write-Host "##[group]$Title" }
+    }
+}
+
+function Stop-CILogGroup {
+    [CmdletBinding()]
+    param()
+
+    switch (Get-CIPlatform) {
+        'GitHubActions' { Write-Host '::endgroup::' }
+        'AzurePipelines' { Write-Host '##[endgroup]' }
+    }
+}
+
+<#
+.SYNOPSIS
     Writes colorful log messages with standardized formatting
 .DESCRIPTION
     Provides consistent logging output with color coding for different log levels.
-    Optimized for GitHub Actions with proper formatting and colors.
+    In CI, warnings and errors also become GitHub Actions or Azure Pipelines annotations.
 .PARAMETER Message
     The message to log
 .PARAMETER Level
     Log level: Info, Warning, Error, Success, Debug (default: Info)
 .PARAMETER Title
-    GitHub Actions annotation title (default: the calling script or module file name)
+    Annotation title (default: the calling script or module file name)
 .EXAMPLE
     Write-Log "Operation completed successfully" -Level Success
     Write-Log "Missing configuration file" -Level Warning
@@ -267,8 +308,8 @@ function Write-Log {
         [string]$Title
     )
 
-    # Skip Debug messages unless RUNNER_DEBUG is enabled
-    if ($Level -eq "Debug" -and $env:RUNNER_DEBUG -ne '1') {
+    # Skip Debug messages unless the CI run is in debug mode (GitHub Actions: RUNNER_DEBUG, Azure Pipelines: SYSTEM_DEBUG)
+    if ($Level -eq "Debug" -and $env:RUNNER_DEBUG -ne '1' -and $env:SYSTEM_DEBUG -ne 'true') {
         return
     }
 
@@ -283,32 +324,34 @@ function Write-Log {
     $config = $logConfig[$Level]
     $timestamp = (Get-Date).ToString("HH:mm:ss")
     $formattedMessage = "[$timestamp] $Message"
+    [string]$ci = Get-CIPlatform
 
-    if ($env:CI -eq "true") {
+    if ($ci) {
         # Reset ANSI color code
         $resetColor = "`e[0m"
 
-        # Using Console.Out preserves ANSI escape sequences in GitHub Actions logs
+        # Using Console.Out preserves ANSI escape sequences in CI logs
         [Console]::Out.WriteLine("$($config.AnsiColor)$formattedMessage$resetColor")
 
-        # Emit GitHub Actions workflow commands for warnings and error
-        if ($env:GITHUB_ACTIONS -eq "true" -and ($Level -eq "Warning" -or $Level -eq "Error")) {
-            # Escape special characters for GitHub Actions
-            # Per GitHub docs: need to escape %, \r, \n
-            $escapedMessage = $Message -replace '%', '%25' -replace '\r', '%0D' -replace '\n', '%0A'
-
-            # Determine the command type
+        if ($Level -eq "Warning" -or $Level -eq "Error") {
             $command = if ($Level -eq "Error") { "error" } else { "warning" }
 
             if (-not $Title) {
                 [string]$callerScript = (Get-PSCallStack)[1].ScriptName
                 $Title = if ($callerScript) { Split-Path -Path $callerScript -Leaf } else { "PowerShell" }
             }
-            $escapedTitle = $Title -replace '%', '%25' -replace '\r', '%0D' -replace '\n', '%0A' -replace ':', '%3A' -replace ',', '%2C'
 
-            # Output GitHub Actions annotation to stdout
-            # Format: ::warning title={title}::{message}
-            [Console]::Out.WriteLine("::$command title=$($escapedTitle)::$escapedMessage")
+            if ($ci -eq 'GitHubActions') {
+                # Per GitHub docs: escape %, \r, \n (and : , in properties)
+                $escapedMessage = $Message -replace '%', '%25' -replace '\r', '%0D' -replace '\n', '%0A'
+                $escapedTitle = $Title -replace '%', '%25' -replace '\r', '%0D' -replace '\n', '%0A' -replace ':', '%3A' -replace ',', '%2C'
+                [Console]::Out.WriteLine("::$command title=$($escapedTitle)::$escapedMessage")
+            }
+            else {
+                # Azure Pipelines has no annotation title, so it prefixes the message, as bcbench_core.logs does
+                $escapedMessage = "$Title - $Message" -replace '%', '%AZP25' -replace '\r', '%0D' -replace '\n', '%0A'
+                [Console]::Out.WriteLine("##vso[task.logissue type=$command]$escapedMessage")
+            }
         }
     }
     else {
@@ -449,4 +492,4 @@ function Update-AppProjectVersion {
     Write-Log "Successfully updated app.json at: $appJsonPath" -Level Success
 }
 
-Export-ModuleMember -Function Get-BCCredential, Invoke-GitCloneWithRetry, Write-Log, Invoke-GitApplyPatch, Update-AppProjectVersion
+Export-ModuleMember -Function Get-BCCredential, Invoke-GitCloneWithRetry, Get-CIPlatform, Start-CILogGroup, Stop-CILogGroup, Write-Log, Invoke-GitApplyPatch, Update-AppProjectVersion
