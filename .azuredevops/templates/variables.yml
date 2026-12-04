@@ -6,10 +6,6 @@ variables:
 - name: eval_pool_windows
   value: d365bc-agentpool-BC-Evals-Win
   readonly: true
-# uv installs this exact release, from python-build-standalone.
-- name: python_version
-  value: 3.13.17
-  readonly: true
 # Keep in step with .github/actions/setup-python-uv/action.yml.
 - name: uv_version
   value: 0.12.19
@@ -24,10 +20,6 @@ variables:
 # The same proxy for .NET tools.
 - name: nuget_index
   value: https://packagefeedproxy.microsoft.io/nuget/v3/index.json
-  readonly: true
-# bcbench reads the run ID from GITHUB_RUN_ID (src/bcbench/cli_options.py).
-- name: GITHUB_RUN_ID
-  value: $(Build.BuildId)
   readonly: true
 - name: RepoPath
   value: $(Agent.TempDirectory)/testbed

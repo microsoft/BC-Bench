@@ -12,7 +12,8 @@ steps:
     # The proxy re-signs TLS: trust the system certificate store.
     export UV_SYSTEM_CERTS=1
     export UV_PYTHON_INSTALL_MIRROR=https://github.com/astral-sh/python-build-standalone/releases/download
-    uv sync --locked --python $(python_version)
+    # Installs the Python in .python-version
+    uv sync --locked
     echo "##vso[task.setvariable variable=UV_SYSTEM_CERTS]$UV_SYSTEM_CERTS"
     echo "##vso[task.setvariable variable=UV_PYTHON_INSTALL_MIRROR]$UV_PYTHON_INSTALL_MIRROR"
     echo "##vso[task.setvariable variable=UV_NO_SYNC]1"
