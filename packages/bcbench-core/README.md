@@ -21,9 +21,13 @@ The import and environment rules are enforced by ruff (`banned-api` in [`pyproje
 - For Copilot invocation: an installed and authenticated [GitHub Copilot CLI](https://github.com/github/copilot-cli).
 - For BC container operations: PowerShell 7 with the latest [BcContainerHelper](https://github.com/microsoft/navcontainerhelper) module. The PowerShell modules ship in [`src/bcbench_core/powershell`](src/bcbench_core/powershell).
 
+## CI integration
+
+Applications detect the CI they run in and pass it to bcbench-core as a `bcbench_core.ci.CI`: `GitHubActions` (with its `$GITHUB_OUTPUT` file) or `AzurePipelines`, or `None` outside CI. `bcbench_core.ci` writes step outputs, job matrices and log groups for either CI.
+
 ## Logging
 
-Modules log through `logging.getLogger(__name__)` and never configure logging on import. Applications call `bcbench_core.logs.setup_logging` once from their entry point. Applications running in CI pass `github_actions=True` or `azure_pipelines=True` (not both), so warnings and errors become annotations; on Azure Pipelines, logged text such as model output also cannot run as a `##vso[` logging command. All log output, including annotations, goes to stderr, keeping stdout free for command results.
+Modules log through `logging.getLogger(__name__)` and never configure logging on import. Applications call `bcbench_core.logs.setup_logging` once from their entry point. Applications running in CI pass their `ci`, so warnings and errors become annotations; on Azure Pipelines, logged text such as model output also cannot run as a `##vso[` logging command. All log output, including annotations, goes to stderr, keeping stdout free for command results.
 
 ## Development
 

@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Annotated
 
 import typer
+from bcbench_core.ci import GitHubActions
 
 from bcbench.cli_options import EvaluationCategoryOption, OutputDir, RunId
 from bcbench.config import get_config
@@ -77,7 +78,7 @@ def result_summarize(
 
     summary = EvaluationResultSummary.from_results(results, run_id=run_id)
 
-    if _config.env.github_actions:
+    if isinstance(_config.env.ci, GitHubActions):
         create_github_job_summary(results, summary)
     else:
         create_console_summary(results, summary)

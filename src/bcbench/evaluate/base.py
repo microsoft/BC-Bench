@@ -5,10 +5,11 @@ from abc import ABC, abstractmethod
 from pathlib import Path
 
 from bcbench_core.agent.harness import AgentHarness, AgentResult
+from bcbench_core.ci import log_group
 from bcbench_core.exceptions import AgentError, AgentTimeoutError
 
+from bcbench.config import get_config
 from bcbench.dataset import BaseDatasetEntry
-from bcbench.github_actions import github_log_group
 from bcbench.results import BaseEvaluationResult
 from bcbench.results.base import RESULT_FILE_SUFFIX
 from bcbench.types import EvaluationContext, HarnessName
@@ -46,7 +47,7 @@ class EvaluationPipeline[E: BaseDatasetEntry](ABC):
         raise NotImplementedError
 
     def run_agent(self, context: EvaluationContext[E], harness: AgentHarness[E, HarnessName]) -> AgentResult:
-        with github_log_group(f"{context.agent.harness} -- Entry: {context.entry.instance_id}"):
+        with log_group(get_config().env.ci, f"{context.agent.harness} -- Entry: {context.entry.instance_id}"):
             return harness.run(context.agent_request())
 
     @abstractmethod

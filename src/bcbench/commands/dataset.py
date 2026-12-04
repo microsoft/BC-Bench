@@ -5,11 +5,12 @@ import logging
 from typing import Annotated
 
 import typer
+from bcbench_core.ci import job_matrix, write_step_outputs
 
 from bcbench.cli_options import EvaluationCategoryOption
+from bcbench.config import get_config
 from bcbench.dataset import BaseDatasetEntry, CodeReviewEntry, RepoGroundedEntry
 from bcbench.dataset.dataset_entry import NL2ALEntry, _BugFixTestGenBase
-from bcbench.github_actions import write_step_outputs
 from bcbench.types import EvaluationCategory
 
 logger = logging.getLogger(__name__)
@@ -20,7 +21,7 @@ dataset_app = typer.Typer(help="Query and analyze dataset")
 @dataset_app.command("list")
 def list_entries(
     category: EvaluationCategoryOption = EvaluationCategory.BUG_FIX,
-    github_output: Annotated[str | None, typer.Option(help="Write JSON output to GITHUB_OUTPUT with this key name")] = None,
+    step_output: Annotated[str | None, typer.Option(help="Write the entries as a CI job matrix to the step output with this name")] = None,
     modified_only: Annotated[bool, typer.Option(help="Only list entries that have been modified in git diff")] = False,
     test_run: Annotated[bool, typer.Option(help="Indicate this is a test run (with 2 entries)")] = False,
 ) -> None:
@@ -58,8 +59,9 @@ def list_entries(
     for entry_id in entry_ids:
         print(f"  - {entry_id}")
 
-    if github_output:
-        write_step_outputs({github_output: json.dumps(entry_ids)})
+    if step_output:
+        ci = get_config().env.ci
+        write_step_outputs(ci, {step_output: job_matrix(ci, entry_ids, "EntryId")})
 
 
 @dataset_app.command("view")
@@ -173,13 +175,13 @@ def view_entry(
 def version(
     entry_id: Annotated[str, typer.Argument(help="Entry ID to resolve the BC version for")],
     category: EvaluationCategoryOption,
-    github_output: Annotated[str | None, typer.Option(help="Write the version to GITHUB_OUTPUT with this key name")] = None,
+    step_output: Annotated[str | None, typer.Option(help="Write the version to the CI step output with this name")] = None,
 ) -> None:
     """Print an entry's environment_setup_version (the BC sandbox version)."""
     entry = category.entry_class.load(category.dataset_path(), entry_id=entry_id)[0]
     print(entry.environment_setup_version)
-    if github_output:
-        write_step_outputs({github_output: entry.environment_setup_version})
+    if step_output:
+        write_step_outputs(get_config().env.ci, {step_output: entry.environment_setup_version})
 
 
 def _modified_instance_ids_from_diff(diff_output: str) -> list[str]:

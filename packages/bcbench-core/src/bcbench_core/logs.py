@@ -5,6 +5,8 @@ import re
 import sys
 from typing import ClassVar, override
 
+from bcbench_core.ci import CI, AzurePipelines, GitHubActions, escape_azure_pipelines
+
 __all__ = ["setup_logging"]
 
 
@@ -148,19 +150,17 @@ class GitHubActionsFormatter(CIAnnotationFormatter):
 
 
 class AzurePipelinesFormatter(CIAnnotationFormatter):
-    _ESCAPES: ClassVar[dict[int, str]] = str.maketrans({"%": "%AZP25", "\r": "%0D", "\n": "%0A"})
-
     @override
     def annotate(self, issue: str, record: logging.LogRecord) -> str:
         body = AzurePipelinesSafeFormatter(logging.Formatter("%(name)s - %(message)s")).format(record)
-        return f"##vso[task.logissue type={issue}]{body.translate(self._ESCAPES)}"
+        return f"##vso[task.logissue type={issue}]{escape_azure_pipelines(body)}"
 
 
 _CORE_LOGGER = __name__.partition(".")[0]
 _CONSOLE_HANDLER_NAME = f"{_CORE_LOGGER}.console"
 
 
-def setup_logging(app_logger: str, debug: bool, github_actions: bool, azure_pipelines: bool) -> None:
+def setup_logging(app_logger: str, debug: bool, ci: CI | None) -> None:
     """Configure process-wide logging; call once from the application entry point.
 
     Calling again replaces the handler installed by a previous call; other root handlers are kept.
@@ -169,15 +169,9 @@ def setup_logging(app_logger: str, debug: bool, github_actions: bool, azure_pipe
     Args:
         app_logger: Top-level logger name of the application, usually its package name; bcbench-core's logger is always included.
         debug: If True, set application and bcbench-core loggers to DEBUG level, otherwise INFO.
-        github_actions: If True, emit warnings and errors as GitHub Actions annotations.
-        azure_pipelines: If True, emit warnings and errors as Azure Pipelines annotations and neutralize logging commands in all output.
-
-    Raises:
-        ValueError: If both github_actions and azure_pipelines are True.
+        ci: The CI the application runs in, if any: warnings and errors become its annotations, and on Azure Pipelines,
+            logged text such as model output also cannot run as a logging command.
     """
-    if github_actions and azure_pipelines:
-        raise ValueError("github_actions and azure_pipelines are mutually exclusive")
-
     app_level = logging.DEBUG if debug else logging.INFO
 
     # Configure root logger (for 3rd party libraries) to WARNING
@@ -191,7 +185,7 @@ def setup_logging(app_logger: str, debug: bool, github_actions: bool, azure_pipe
 
     console_handler = logging.StreamHandler(sys.stderr)
     console_handler.set_name(_CONSOLE_HANDLER_NAME)
-    console_handler.setFormatter(_console_formatter(github_actions, azure_pipelines))
+    console_handler.setFormatter(_console_formatter(ci))
     console_handler.addFilter(SensitiveDataFilter())
     root_logger.addHandler(console_handler)
 
@@ -199,9 +193,11 @@ def setup_logging(app_logger: str, debug: bool, github_actions: bool, azure_pipe
         logging.getLogger(name).setLevel(app_level)
 
 
-def _console_formatter(github_actions: bool, azure_pipelines: bool) -> logging.Formatter:
-    if github_actions:
-        return GitHubActionsFormatter(ColoredFormatter())
-    if azure_pipelines:
-        return AzurePipelinesFormatter(AzurePipelinesSafeFormatter(ColoredFormatter()))
-    return ColoredFormatter()
+def _console_formatter(ci: CI | None) -> logging.Formatter:
+    match ci:
+        case GitHubActions():
+            return GitHubActionsFormatter(ColoredFormatter())
+        case AzurePipelines():
+            return AzurePipelinesFormatter(AzurePipelinesSafeFormatter(ColoredFormatter()))
+        case None:
+            return ColoredFormatter()
