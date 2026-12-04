@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import yaml
+from bcbench_core.ci import CI, AzurePipelines, GitHubActions
 from dotenv import load_dotenv
 from pydantic import AliasPath, BaseModel, ConfigDict, Field
 
@@ -79,21 +80,27 @@ class JudgeConfig(BaseModel):
 class EnvironmentConfig:
     """Environment-specific configuration."""
 
+    ci: CI | None
     # GitHub Actions
-    github_output: str | None
     github_step_summary: str | None
-    github_actions: bool
     runner_debug: bool
 
     @classmethod
     def from_environment(cls) -> EnvironmentConfig:
         """Load configuration from environment variables."""
         return cls(
-            github_output=os.getenv("GITHUB_OUTPUT"),
+            ci=_detect_ci(),
             github_step_summary=os.getenv("GITHUB_STEP_SUMMARY"),
-            github_actions=os.getenv("GITHUB_ACTIONS") == "true",
             runner_debug=os.getenv("RUNNER_DEBUG") == "1",
         )
+
+
+def _detect_ci() -> CI | None:
+    if os.getenv("GITHUB_ACTIONS") == "true":
+        return GitHubActions(output_file=Path(os.environ["GITHUB_OUTPUT"]))
+    if os.getenv("TF_BUILD") == "True":
+        return AzurePipelines()
+    return None
 
 
 @dataclass(frozen=True)
