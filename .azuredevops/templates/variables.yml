@@ -10,6 +10,10 @@ variables:
 - name: uv_version
   value: 0.12.19
   readonly: true
+# Windows jobs install this release from DynamicsSMBPackages, which needs an exact one; it must match .python-version.
+- name: windows_python_version
+  value: 3.13.17
+  readonly: true
 - name: powershell_version
   value: 7.6.6
   readonly: true
@@ -23,4 +27,11 @@ variables:
   readonly: true
 - name: RepoPath
   value: $(Agent.TempDirectory)/testbed
+  readonly: true
+# bcbench reads the run ID from GITHUB_RUN_ID (src/bcbench/cli_options.py).
+- name: GITHUB_RUN_ID
+  value: $(Build.BuildId)
+  readonly: true
+- name: ResultsDir
+  value: $(Build.SourcesDirectory)/evaluation_results
   readonly: true

@@ -1,0 +1,22 @@
+# Installs the Azure CLI that AzureCLI@2 steps need: the Windows pool image has none (the Linux one does).
+# Its az.bat runs the python.exe beside it, or else the first python on PATH, which inside `uv run` is bcbench's .venv.
+# So it gets its own virtual environment, and only an az.cmd that runs that environment's az.bat goes on PATH.
+# Needs Python on PATH (setup-python.yml).
+steps:
+- task: PowerShell@2
+  displayName: Install Azure CLI
+  retryCountOnTaskFailure: 2
+  inputs:
+    pwsh: true
+    targetType: inline
+    script: |
+      $ErrorActionPreference = 'Stop'
+      $PSNativeCommandUseErrorActionPreference = $true
+      $azureCli = Join-Path '$(Agent.ToolsDirectory)' 'azure-cli'
+      python -m venv $azureCli
+      & "$azureCli\Scripts\python.exe" -m pip install --index-url $(python_index) azure-cli
+      $azBin = Join-Path '$(Agent.ToolsDirectory)' 'azure-cli-bin'
+      New-Item -ItemType Directory -Force -Path $azBin | Out-Null
+      Set-Content -Path "$azBin\az.cmd" -Value "@`"$azureCli\Scripts\az.bat`" %*" -Encoding ascii
+      Write-Host "##vso[task.prependpath]$azBin"
+      & "$azBin\az.cmd" version

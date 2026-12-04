@@ -12,10 +12,7 @@ from bcbench.dataset import BaseDatasetEntry
 from bcbench.results import BaseEvaluationResult, EvaluationResultSummary, LeaderboardAggregate
 from bcbench.types import AgentConfig, EvaluationCategory, EvaluationContext
 
-__all__ = ["CategoryDefinition", "Judge", "Runner"]
-
-# GitHub Actions runner labels; only categories that build BaseApp need the self-hosted runners
-type Runner = Literal["GitHub-BCBench", "ubuntu-latest", "windows-latest"]
+__all__ = ["CategoryDefinition", "Judge"]
 
 # LLM judges configured under `judges` in agent/shared/config.yaml
 type Judge = Literal["code-review", "lm-checklist"]
@@ -34,7 +31,6 @@ class CategoryDefinition[E: BaseDatasetEntry]:
     evaluators: tuple[str, ...]
     core_score: str
     judge: Judge | None
-    runner: Runner
     # Whether evaluating builds/runs AL code and therefore needs a BC container
     requires_container: bool
     # Development scenarios (e.g. bug-fix) get direct container access; production-like ones (e.g. data-query) must
