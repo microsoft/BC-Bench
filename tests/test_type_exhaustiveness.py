@@ -25,7 +25,7 @@ def test_repository_harnesses_have_instruction_filename():
         assert filename.endswith(".md")
 
 
-@pytest.mark.parametrize("harness", [HarnessName.BCAL, HarnessName.MOCK])
+@pytest.mark.parametrize("harness", [HarnessName.BCAL])
 def test_other_harnesses_reject_repository_setup(harness: HarnessName):
     with pytest.raises(ValueError, match="does not support repository setup"):
         harness.get_target_dir(Path("C:/test/repo"))

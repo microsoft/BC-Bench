@@ -1,12 +1,8 @@
 import logging
-import random
-from pathlib import Path
-from typing import Annotated, cast, override
+from typing import Annotated, cast
 
 import typer
-from bcbench_core.agent.experiment import ExperimentConfiguration
-from bcbench_core.agent.harness import AgentHarness, AgentIdentity, AgentRequest, AgentResult
-from bcbench_core.agent.metrics import AgentMetrics
+from bcbench_core.agent.harness import AgentResult
 from bcbench_core.evaluation import evaluate_task
 from bcbench_core.exceptions import AgentError
 from bcbench_core.filesystem import prepare_run_dir
@@ -32,15 +28,15 @@ from bcbench.cli_options import (
     resolve_evaluation_runtime,
 )
 from bcbench.config import get_config
-from bcbench.dataset import BaseDatasetEntry, NL2ALEntry
+from bcbench.dataset import NL2ALEntry
 from bcbench.dataset.codereview import CodeReviewEntry
-from bcbench.evaluate import CodeReviewPipeline, EvaluationPipeline, NL2ALPipeline
+from bcbench.evaluate import CodeReviewPipeline, NL2ALPipeline
 from bcbench.evaluate.codereview_judge_calibration import run_calibration
 from bcbench.github_actions import github_log_group
 from bcbench.paths import SHARED_CONFIG_FILE
-from bcbench.results import BaseEvaluationResult, CodeReviewResult, ExecutionBasedEvaluationResult, JudgeBasedEvaluationResult
+from bcbench.results import BaseEvaluationResult, JudgeBasedEvaluationResult
 from bcbench.results.base import RESULT_FILE_SUFFIX
-from bcbench.types import AgentConfig, DatasetTier, EvaluationCategory, EvaluationContext, HarnessName
+from bcbench.types import AgentConfig, DatasetTier, EvaluationCategory, EvaluationContext
 
 logger = logging.getLogger(__name__)
 _config = get_config()
@@ -294,137 +290,3 @@ def evaluate_judge_calibration(
     if report.accuracy < min_accuracy:
         logger.error(f"Judge accuracy {report.accuracy:.3f} is below the required {min_accuracy:.3f}")
         raise typer.Exit(code=1)
-
-
-@evaluate_app.command("mock", hidden=True)
-def evaluate_mock(
-    entry_id: Annotated[str, typer.Argument(help="Entry ID to run")],
-    category: EvaluationCategoryOption,
-    tier: TierOption = DatasetTier.GOLD,
-    output_dir: OutputDir = _config.paths.evaluation_results_path,
-    run_id: RunId = "mock_run",
-) -> None:
-    """
-    Evaluate mock agent on single dataset entry for testing purposes.
-    """
-    entry = category.entry_class.load(category.dataset_path(tier), entry_id=entry_id)[0]
-    run_dir = prepare_run_dir(output_dir, run_id)
-
-    logger.info(f"Running evaluation on entry {entry_id} with mock agent")
-
-    context = EvaluationContext(
-        entry=entry,
-        repo_path=Path(),
-        result_dir=run_dir,
-        agent=MockHarness().identity(),
-        category=category,
-        tier=tier,
-    )
-
-    pipeline = MockEvaluationPipeline()
-    pipeline.execute(context, MockHarness())
-
-    logger.info("Mock evaluation complete!")
-    logger.info(f"Results saved to: {run_dir}")
-
-
-class MockHarness(AgentHarness[BaseDatasetEntry, HarnessName]):
-    @override
-    def identity(self) -> AgentIdentity[HarnessName]:
-        return AgentIdentity[HarnessName](harness=HarnessName.MOCK, version="mock", model="mock-model")
-
-    @override
-    def run(self, request: AgentRequest[BaseDatasetEntry], /) -> AgentResult:
-        return AgentResult()
-
-
-class MockEvaluationPipeline(EvaluationPipeline[BaseDatasetEntry]):
-    """Mock pipeline for testing evaluation infrastructure.
-
-    This pipeline simulates agent execution without requiring actual BC container setup.
-    It randomly generates different scenarios to test result handling and serialization.
-    """
-
-    @override
-    def setup_workspace(self, entry: BaseDatasetEntry, repo_path: Path) -> None:
-        logger.info("Mock pipeline: Skipping workspace setup")
-
-    @override
-    def setup(self, context: EvaluationContext[BaseDatasetEntry]) -> None:
-        logger.info("Mock pipeline: Skipping setup")
-
-    @override
-    def run_agent(self, context: EvaluationContext[BaseDatasetEntry], harness: AgentHarness[BaseDatasetEntry, HarnessName]) -> AgentResult:
-        """Generate random agent metrics and experiment configuration."""
-        logger.info("Mock pipeline: Generating random metrics and experiment configuration")
-
-        # Randomize agent metrics to test different scenarios
-        metrics_scenarios: list[AgentMetrics | None] = [
-            AgentMetrics(execution_time=0.1, llm_duration=0.05, prompt_tokens=100, completion_tokens=50, tool_usage={"bash": 5, "view": 3, "edit": 2}, turn_count=7),
-            AgentMetrics(execution_time=0.2, llm_duration=0.1, prompt_tokens=250, tool_usage={"bash": 10, "search": 4}),
-            AgentMetrics(execution_time=0.15, llm_duration=0.07, tool_usage={"view": 8}, turn_count=4),
-            AgentMetrics(),
-            None,
-            AgentMetrics(prompt_tokens=500, completion_tokens=100, tool_usage={"bash": 3, "view": 2, "edit": 1, "search": 5}),
-        ]
-        metrics: AgentMetrics | None = random.choice(metrics_scenarios)
-
-        # Randomize experiment configuration to test different scenarios
-        experiment_config_scenarios: list[ExperimentConfiguration | None] = [
-            ExperimentConfiguration(mcp_servers=["magic-mcp"], custom_instructions=True, custom_agent="custom-agent-v1"),
-            ExperimentConfiguration(mcp_servers=["magic-mcp"]),
-            ExperimentConfiguration(custom_instructions=True),
-            None,
-            ExperimentConfiguration(),
-            ExperimentConfiguration(custom_agent="custom-agent-v1"),
-            ExperimentConfiguration(plugins=["superpowers@d884ae04edebef577e82ff7c4e143debd0bbec99"]),
-        ]
-        experiment: ExperimentConfiguration | None = random.choice(experiment_config_scenarios)
-
-        logger.info(f"Using agent metrics: {metrics}")
-        logger.info(f"Using experiment configuration: {experiment}")
-        return AgentResult(metrics=metrics, experiment=experiment)
-
-    @override
-    def evaluate(self, context: EvaluationContext[BaseDatasetEntry], agent_result: AgentResult) -> None:
-        """Create random evaluation result to test different outcome scenarios."""
-        logger.info("Mock pipeline: Generating random evaluation result")
-
-        match context.category:
-            case EvaluationCategory.BUG_FIX | EvaluationCategory.TEST_GENERATION | EvaluationCategory.DATA_QUERY:
-                scenarios = ["success", "build-fail"]
-            case EvaluationCategory.CODE_REVIEW:
-                scenarios = ["invalid", "valid"]
-            case EvaluationCategory.NL2AL:
-                scenarios = ["raw", "empty"]
-            case EvaluationCategory.EXT_REQUEST_ADVISOR:
-                scenarios = ["raw", "empty"]
-            case EvaluationCategory.EXT_REQUEST_IMPLEMENT:
-                scenarios = ["raw", "empty"]
-            case EvaluationCategory.EXT_REQUEST_TRIAGE:
-                scenarios = ["raw", "empty"]
-            case _:
-                raise ValueError(f"Unsupported category for mock evaluation: {context.category}")
-
-        scenario = random.choice(scenarios)
-        logger.info(f"Mock pipeline: Selected scenario: {scenario}")
-
-        result: BaseEvaluationResult
-        match scenario:
-            case "success":
-                result = ExecutionBasedEvaluationResult.create_success(context, agent_result, "MOCK_PATCH_CONTENT")
-            case "build-fail":
-                result = ExecutionBasedEvaluationResult.create_build_failure(context, agent_result, "MOCK_PATCH_CONTENT", "Mock build failure")
-            case "invalid":
-                result = CodeReviewResult.create_invalid(context, agent_result, output="MOCK_INVALID_REVIEW_OUTPUT", expected_comments=[])
-            case "valid":
-                result = CodeReviewResult.create(context, agent_result, output="[]", expected_comments=[], generated_comments=[], matched_pairs=[], ignored_comments=[], ignored_matched_pairs=[])
-            case "raw":
-                result = JudgeBasedEvaluationResult.create_raw(context, agent_result, output="MOCK_PATCH_CONTENT")
-            case "empty":
-                result = JudgeBasedEvaluationResult.create_empty_output(context, agent_result)
-            case _:
-                raise ValueError("Invalid mock scenario, this should not happen")
-
-        self.save_result(context, result)
-        logger.info(f"Successfully created and saved mock {scenario} result")

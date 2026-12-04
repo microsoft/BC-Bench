@@ -11,7 +11,6 @@ from bcbench_core.agent.harness import AgentHarness, AgentResult
 from bcbench_core.agent.metrics import AgentMetrics
 from bcbench_core.exceptions import AgentError, AgentTimeoutError
 
-from bcbench.commands.evaluate import MockEvaluationPipeline
 from bcbench.dataset import BaseDatasetEntry, BugFixEntry, NL2ALEntry
 from bcbench.evaluate.base import EvaluationPipeline
 from bcbench.results.base import RESULT_FILE_SUFFIX, BaseEvaluationResult, JudgeBasedEvaluationResult
@@ -209,34 +208,6 @@ def test_al_evaluation_pipelines_pass_recommended_diff_exclusions(tmp_path, cate
         pipeline.evaluate(ctx, AgentResult())
 
     stage_diff.assert_called_once_with(ctx.repo_path, include=("*.al",), exclude=("**/app.json", "*.docx", "*.md"))
-
-
-class TestMockPipelineCoversAllCategories:
-    # Guards the CI mock-evaluation job: a newly added category must be handled here or this fails fast in unit tests.
-    @pytest.mark.parametrize("category", list(EvaluationCategory))
-    def test_every_category_produces_valid_result(self, tmp_path, category):
-        entry = _entry_for_category(category)
-        ctx = create_evaluation_context(tmp_path, entry=entry, category=category)
-        pipeline = MockEvaluationPipeline()
-        agent_result = AgentResult(
-            metrics=AgentMetrics(execution_time=1.0),
-            experiment=ExperimentConfiguration(custom_instructions=True),
-            transcript={"trace": ["agent output"]},
-        )
-
-        # Force each scenario deterministically so every branch is exercised, not just a random one.
-        for pick in (lambda seq: seq[0], lambda seq: seq[-1]):
-            with patch("bcbench.commands.evaluate.random.choice", pick):
-                pipeline.evaluate(ctx, agent_result)
-
-        result_file = ctx.result_dir / f"{entry.instance_id}{RESULT_FILE_SUFFIX}"
-        results = [BaseEvaluationResult.from_json(json.loads(line)) for line in result_file.read_text(encoding="utf-8").splitlines()]
-        assert {r.category for r in results} == {category}
-        assert all(r.instance_id == entry.instance_id for r in results)
-        assert all(r.metrics == agent_result.metrics for r in results)
-        assert all(r.experiment == agent_result.experiment for r in results)
-        assert all(r.transcript == agent_result.transcript for r in results)
-        assert not hasattr(ctx, "agent_result")
 
 
 @pytest.mark.parametrize(
