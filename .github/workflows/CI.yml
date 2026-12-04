@@ -66,28 +66,3 @@ jobs:
           file: coverage.xml
           language: Python
           label: code-coverage/pytest
-
-  e2e:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Setup Python with UV
-        uses: $/.github/actions/setup-python-uv
-
-      - name: Checkout BCQuality
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: microsoft/BCQuality
-          path: bcquality
-
-      - name: Run E2E tests
-        run: uv run pytest -m e2e
-        env:
-          BCQUALITY_ROOT: ${{ github.workspace }}/bcquality

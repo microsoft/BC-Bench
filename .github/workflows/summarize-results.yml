@@ -24,16 +24,6 @@ on:
         description: "Evaluation category"
         required: true
         type: string
-      tier:
-        description: "Dataset tier the run was evaluated on"
-        required: false
-        type: string
-        default: "gold"
-      experiment:
-        description: "Mark the run as an experiment rather than a baseline"
-        required: false
-        type: boolean
-        default: false
       skip-leaderboard:
         description: "Whether to skip updating the leaderboard"
         required: false
@@ -60,7 +50,6 @@ jobs:
       id-token: write
     runs-on: ubuntu-latest
     env:
-      EVALUATION_TIER: ${{ inputs.tier }}
       EVALUATION_AGENT: ${{ inputs.agent }}
       EVALUATION_MODEL: ${{ inputs.model }}
       EVALUATION_GIT_REF: ${{ inputs.git-ref || github.ref_name }}
@@ -115,10 +104,7 @@ jobs:
           BRANCH_TAG="$EVALUATION_GIT_REF"
           BRANCH_TAG="${BRANCH_TAG//./-}"
           RUN_NAME="${EVALUATION_AGENT} (${EVALUATION_MODEL}) - #${GITHUB_RUN_ID}"
-          RUN_TAGS="${EVALUATION_AGENT},${MODEL_TAG},${BRANCH_TAG},tier-${EVALUATION_TIER}"
-          if [[ "$EVALUATION_TIER" != "gold" ]]; then
-            RUN_NAME="${RUN_NAME} [${EVALUATION_TIER}]"
-          fi
+          RUN_TAGS="${EVALUATION_AGENT},${MODEL_TAG},${BRANCH_TAG},tier-gold"
 
           bceval metrics calculate \
             --feature-name "BC-Bench" \
@@ -132,7 +118,6 @@ jobs:
             --core-score "${{ steps.bceval.outputs.core_score }}" \
             --metric-definitions "${{ github.workspace }}/evaluator/metrics.py" \
             --metrics "bc_bench_metrics" \
-            ${{ inputs.experiment && '--eval-run-type experiment' || '' }} \
             ${{ !inputs.mock && '--storage kusto' || '' }}
 
       - name: Update leaderboard in a new branch

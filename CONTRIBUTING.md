@@ -84,14 +84,13 @@ The upstream workflows are wired for Microsoft's internal environment. To run th
 - Remove or update GitHub environment `ado-read`, it is used to clone from Azure DevOps.
 - Set repository secrets:
   - `COPILOT_PAT` — GitHub Copilot CLI tokens
-  - `ANTHROPIC_API_KEY` — Claude Code API Key
 - Remove the Braintrust / bc-eval upload in `.github/workflows/summarize-results.yml`.
 
 ## Versioning Policy
 
 BC-Bench uses [semantic versioning](https://semver.org/) to track changes that may affect evaluation results. The version is stored in `pyproject.toml` and automatically embedded in all evaluation results.
 
-`benchmark_version` identifies the release and its default harness pins. Results separately record the actual harness as `agent_version` (Copilot/Claude CLI version or BC-ALAgents SHA), without changing `ExperimentConfiguration`. A one-off `engine-sha` override does not require a benchmark version bump because its results are never published; changing a released default pin still follows the policy below and belongs on a branch with an [experiment PR](EXPERIMENT.md#experiment-pr-template).
+`benchmark_version` identifies the release and its default harness pins. Results separately record the actual harness as `agent_version` (Copilot/Claude CLI version or BC-ALAgents SHA), without changing `ExperimentConfiguration`. Changing a released default pin still follows the policy below and belongs on a branch with an [experiment PR](EXPERIMENT.md#experiment-pr-template).
 
 ### When to Bump Versions
 
@@ -147,7 +146,7 @@ Public `w1` sandbox URLs are pinned by version in [`scripts/BCBenchArtifactPins.
 ### Bump the BC PR Review engine
 
 1. Update the pinned `microsoft/BC-ALAgents` commit in `.github/actions/install-agent-harnesses/action.yml`
-2. Run a test evaluation through the `pr-review` workflow
+2. Check out BC-ALAgents at the new pin and run a test evaluation with `bcbench evaluate pr-review <entry> --engine-path <checkout>`
 3. Bump the BC-Bench version following the Versioning Policy
 4. Include the exact BC-ALAgents commit SHA in the BC-Bench release notes
 

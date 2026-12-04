@@ -76,7 +76,7 @@ Results record `ExperimentConfiguration.plugins` as `"<name>@<revision>"` / `"<n
 
 A harness-version experiment is a configuration experiment that changes a pin instead of `config.yaml`, so it follows the same process: a branch, the pin update, a BC-Bench version bump per the [versioning policy](CONTRIBUTING.md#versioning-policy), and a draft PR describing what is being evaluated. Harness pins live in [`.github/actions/install-agent-harnesses/action.yml`](.github/actions/install-agent-harnesses/action.yml). The version that actually ran is recorded on every result as `agent_version`, which keeps revisions in separate aggregates without changing `ExperimentConfiguration`.
 
-BC PR Review additionally exposes the engine revision as a workflow input for one-off comparisons — see [Code Review](docs/code-review.md) for that harness's specifics.
+See [Code Review](docs/code-review.md) for BC PR Review's engine revision.
 
 ### Encouraging plugin usage
 
@@ -118,7 +118,7 @@ This only generates a patch (no build/test) and finishes in a couple of minutes.
 
 Trigger the evaluation workflow from the **Actions** tab, selecting your experiment branch under *Use workflow from*:
 
-- **Workflow:** `Evaluation with GitHub Copilot`, `Evaluation with Claude Code`, or `Evaluation with BC PR Review`
+- **Workflow:** `Evaluation with GitHub Copilot`
 - **`test-run`:** `true` (default — runs 4 entries, ~10 min)
 - **`model`**, **`category`**, **`al-mcp`**, **`al-lsp`**: as needed
 

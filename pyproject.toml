@@ -63,11 +63,8 @@ default = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests", "packages/bcbench-core/tests"]
-addopts = ["-v", "--strict-markers", "-m", "not e2e"]
-markers = [
-    "integration",
-    "e2e",
-]
+addopts = ["-v", "--strict-markers"]
+markers = ["integration"]
 collect_imported_tests = false
 
 [tool.coverage.run]
@@ -98,7 +95,7 @@ exclude = ["notebooks/"]
 all = "error"
 
 [tool.ty.analysis]
-# bc-eval is internal and installed only into a separate venv by bcal-evaluation.yml
+# bc-eval is internal and installed separately
 allowed-unresolved-imports = ["bc_eval.**"]
 
 [dependency-groups]
