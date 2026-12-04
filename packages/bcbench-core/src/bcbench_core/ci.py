@@ -6,6 +6,7 @@ bcbench-core never reads the environment: applications detect their CI and pass 
 import json
 import logging
 import re
+import sys
 from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -37,6 +38,11 @@ def escape_azure_pipelines(text: str) -> str:
     return text.translate(_AZURE_PIPELINES_ESCAPES)
 
 
+def _emit(line: str) -> None:
+    sys.stdout.write(f"{line}\n")
+    sys.stdout.flush()
+
+
 def write_step_outputs(ci: CI | None, outputs: Mapping[str, str]) -> None:
     """Expose outputs of the current step to later steps and jobs; outside CI, log that they are skipped.
 
@@ -54,7 +60,7 @@ def write_step_outputs(ci: CI | None, outputs: Mapping[str, str]) -> None:
                 file.writelines(f"{name}={value}\n" for name, value in outputs.items())
         case AzurePipelines():
             for name, value in outputs.items():
-                print(f"##vso[task.setvariable variable={name};isOutput=true]{escape_azure_pipelines(value)}", flush=True)  # noqa: T201
+                _emit(f"##vso[task.setvariable variable={name};isOutput=true]{escape_azure_pipelines(value)}")
         case None:
             logger.warning("Not running in CI; skipping step outputs: %s", ", ".join(outputs))
 
@@ -85,8 +91,8 @@ def log_group(ci: CI | None, title: str) -> Iterator[None]:
             yield
             return
 
-    print(start, flush=True)  # noqa: T201
+    _emit(start)
     try:
         yield
     finally:
-        print(end, flush=True)  # noqa: T201
+        _emit(end)
