@@ -6,7 +6,7 @@ variables:
 - name: eval_pool_windows
   value: d365bc-agentpool-BC-Evals-Win
   readonly: true
-# An exact release: Windows jobs install it from DynamicsSMBPackages, which needs one, and uv installs the same one on Linux.
+# uv installs this exact release, from python-build-standalone.
 - name: python_version
   value: 3.13.17
   readonly: true

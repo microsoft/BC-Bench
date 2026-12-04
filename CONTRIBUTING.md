@@ -141,7 +141,14 @@ Keep evaluation tools pinned so benchmark runs remain reproducible. For example,
 
 ### Refresh BC sandbox artifacts
 
-Public `w1` sandbox URLs are pinned by version in [`scripts/BCBenchArtifactPins.json`](scripts/BCBenchArtifactPins.json), so we are more resilient to upstream changes. The dataset validation Azure DevOps pipeline ([`.azuredevops/dataset-validation.yml`](.azuredevops/dataset-validation.yml)) uses the saved pins on manual runs. Its weekly scheduled run resolves the latest URLs, verifies them across the full bug-fix dataset, and pushes a pins-only branch for a manual PR only if every job succeeds. BC Insider artifacts remain dynamically resolved.
+Public `w1` sandbox URLs are pinned by version in [`scripts/BCBenchArtifactPins.json`](scripts/BCBenchArtifactPins.json), so we are more resilient to upstream changes. The dataset validation Azure DevOps pipeline ([`.azuredevops/dataset-validation.yml`](.azuredevops/dataset-validation.yml)) verifies the bug-fix dataset against these pins weekly. BC Insider artifacts remain dynamically resolved.
+
+To refresh the pins, resolve the latest URLs with BcContainerHelper installed, then queue the dataset validation pipeline on the branch before opening a PR:
+
+```powershell
+Import-Module ./scripts/BenchmarkUtils.psm1 -Force -DisableNameChecking
+(Get-BCBenchLatestArtifactUrls | ConvertTo-Json -Depth 2) + "`n" | Set-Content -NoNewline scripts/BCBenchArtifactPins.json
+```
 
 ### Bump the BC PR Review engine
 
