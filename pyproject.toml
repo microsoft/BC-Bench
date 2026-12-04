@@ -63,11 +63,8 @@ default = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests", "packages/bcbench-core/tests"]
-addopts = ["-v", "--strict-markers", "-m", "not e2e"]
-markers = [
-    "integration",
-    "e2e",
-]
+addopts = ["-v", "--strict-markers"]
+markers = ["integration"]
 collect_imported_tests = false
 
 [tool.coverage.run]
