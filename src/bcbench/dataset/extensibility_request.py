@@ -54,7 +54,7 @@ class ExtRequestTriageEntry(RepoGroundedEntry):
     """
 
     # Triage has no gold code diff; the expected answer lives in the `expected` checklist below.
-    patch: str | None = None
+    patch: str | None = None  # ty: ignore[incompatible-attribute-override]
 
     title: Annotated[str, Field(min_length=1)]
     description: Annotated[str, Field(min_length=1)]

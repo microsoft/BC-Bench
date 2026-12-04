@@ -47,7 +47,6 @@ redteam = [
 bcbench = "bcbench.cli:app"
 
 [tool.uv]
-# ty's uv integration (TY_UV=1, used for missing-direct-dependency) needs uv >= 0.12.3
 required-version = ">=0.12.19"
 
 [tool.uv.workspace]
@@ -93,10 +92,19 @@ exclude = ["notebooks/"]
 [tool.ty.rules]
 # Strictest baseline for the whole workspace; relax a specific rule only with a rationale.
 all = "error"
+# Many call sites intentionally treat None and empty values alike (e.g. optional environment variables).
+truthiness-test-of-none-union = "ignore"
 
-[tool.ty.analysis]
-# bc-eval is internal and installed separately
-allowed-unresolved-imports = ["bc_eval.**"]
+[tool.ty.project-manager]
+# Resolve imports and enforce direct dependencies using uv's workspace metadata.
+project = "uv"
+
+[[tool.ty.overrides]]
+include = ["src/bcbench/agent/bcal/bc_eval_llm_api_bridge.py"]
+
+[tool.ty.overrides.analysis]
+# bc-eval is internal and installed separately.
+allowed-unresolved-imports = ["bc_eval.llm.llm_api"]
 
 [dependency-groups]
 analysis = [
@@ -110,6 +118,6 @@ dev = [
     "pytest-cov>=7.0",
     "ruff>=0.16.0",
     "pre-commit>=4.3.0",
-    "ty>=0.0.84",
+    "ty==1.0.0",
     "click>=8.3.0",
 ]
