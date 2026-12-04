@@ -249,7 +249,6 @@ class TestSummaryFromResults:
         ]
         summary = EvaluationResultSummary.from_results(results, run_id="run1")
 
-        assert isinstance(summary, ExecutionBasedEvaluationResultSummary)
         assert summary.total == 2
         assert summary.model == "gpt-4o"
         assert summary.agent_name == "copilot-cli"

@@ -267,7 +267,7 @@ class CodeReviewResult(JudgeScoredEvaluationResult):
         }
 
 
-class CodeReviewResultSummary(JudgeBasedEvaluationResultSummary[float | None]):
+class CodeReviewResultSummary(JudgeBasedEvaluationResultSummary):
     """
     Summary for the code-review category.
 
@@ -275,8 +275,9 @@ class CodeReviewResultSummary(JudgeBasedEvaluationResultSummary[float | None]):
     Macro metrics average per-task scores (each task weighted equally).
     """
 
-    average_prompt_tokens: float | None = None
-    average_completion_tokens: float | None = None
+    # None means usage was unavailable, not zero.
+    average_prompt_tokens: float | None = None  # ty: ignore[incompatible-attribute-override]
+    average_completion_tokens: float | None = None  # ty: ignore[incompatible-attribute-override]
 
     generated_comment_count: int = Field(default=0, ge=0)
     expected_comment_count: int = Field(default=0, ge=0)
