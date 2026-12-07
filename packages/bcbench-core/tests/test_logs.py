@@ -3,10 +3,15 @@
 import logging
 import sys
 from collections.abc import Iterator
+from pathlib import Path
 
 import pytest
 
+from bcbench_core.ci import AzurePipelines, GitHubActions
 from bcbench_core.logs import AzurePipelinesFormatter, GitHubActionsFormatter, SensitiveDataFilter, setup_logging
+
+# Logging never writes step outputs
+_GITHUB_ACTIONS = GitHubActions(output_file=Path("unused"))
 
 
 class TestSensitiveDataFilter:
@@ -135,7 +140,7 @@ class TestSetupLogging:
             logging.getLogger(name).setLevel(level)
 
     def test_application_loggers_log_info_while_third_party_stays_at_warning(self, capsys):
-        setup_logging(app_logger="myapp", debug=False, github_actions=False, azure_pipelines=False)
+        setup_logging(app_logger="myapp", debug=False, ci=None)
 
         logging.getLogger("myapp.evaluate").info("app info")
         logging.getLogger("bcbench_core.projects").info("core info")
@@ -149,7 +154,7 @@ class TestSetupLogging:
         assert "core debug" not in err
 
     def test_debug_enables_debug_for_application_loggers(self, capsys):
-        setup_logging(app_logger="myapp", debug=True, github_actions=False, azure_pipelines=False)
+        setup_logging(app_logger="myapp", debug=True, ci=None)
 
         logging.getLogger("myapp.evaluate").debug("app debug")
         logging.getLogger("bcbench_core.projects").debug("core debug")
@@ -159,8 +164,8 @@ class TestSetupLogging:
         assert "core debug" in err
 
     def test_repeated_setup_replaces_its_handler_without_duplicating_output(self, capsys):
-        setup_logging(app_logger="myapp", debug=False, github_actions=True, azure_pipelines=False)
-        setup_logging(app_logger="myapp", debug=False, github_actions=False, azure_pipelines=False)
+        setup_logging(app_logger="myapp", debug=False, ci=_GITHUB_ACTIONS)
+        setup_logging(app_logger="myapp", debug=False, ci=None)
 
         logging.getLogger("myapp").info("once")
         logging.getLogger("myapp").error("not annotated")
@@ -174,21 +179,21 @@ class TestSetupLogging:
         foreign = logging.StreamHandler(sys.stdout)
         logging.getLogger().addHandler(foreign)
 
-        setup_logging(app_logger="myapp", debug=False, github_actions=False, azure_pipelines=False)
+        setup_logging(app_logger="myapp", debug=False, ci=None)
         logging.getLogger("myapp").warning("seen by both")
 
         assert foreign in logging.getLogger().handlers
         assert "seen by both" in capsys.readouterr().out
 
     @pytest.mark.parametrize(
-        ("github_actions", "azure_pipelines", "expected"),
+        ("ci", "expected"),
         [
-            (True, False, "::warning title=myapp::problem\n"),
-            (False, True, "##vso[task.logissue type=warning]myapp - problem\n"),
+            (_GITHUB_ACTIONS, "::warning title=myapp::problem\n"),
+            (AzurePipelines(), "##vso[task.logissue type=warning]myapp - problem\n"),
         ],
     )
-    def test_ci_annotations_go_to_stderr_once_and_keep_stdout_clean(self, github_actions, azure_pipelines, expected, capsys):
-        setup_logging(app_logger="myapp", debug=False, github_actions=github_actions, azure_pipelines=azure_pipelines)
+    def test_ci_annotations_go_to_stderr_once_and_keep_stdout_clean(self, ci, expected, capsys):
+        setup_logging(app_logger="myapp", debug=False, ci=ci)
 
         logging.getLogger("myapp").warning("problem")
 
@@ -196,19 +201,15 @@ class TestSetupLogging:
         assert captured.err == expected
         assert captured.out == ""
 
-    def test_rejects_both_ci_platforms(self):
-        with pytest.raises(ValueError, match="mutually exclusive"):
-            setup_logging(app_logger="myapp", debug=False, github_actions=True, azure_pipelines=True)
-
     def test_ci_annotations_redact_secrets(self, capsys):
-        setup_logging(app_logger="myapp", debug=False, github_actions=False, azure_pipelines=True)
+        setup_logging(app_logger="myapp", debug=False, ci=AzurePipelines())
 
         logging.getLogger("myapp").error("login failed with %s", "password=hunter2")
 
         assert capsys.readouterr().err == "##vso[task.logissue type=error]myapp - login failed with password=******\n"
 
     def test_azure_pipelines_neutralizes_logging_commands_in_messages_args_and_tracebacks(self, capsys):
-        setup_logging(app_logger="myapp", debug=False, github_actions=False, azure_pipelines=True)
+        setup_logging(app_logger="myapp", debug=False, ci=AzurePipelines())
 
         logging.getLogger("myapp").info("model said ##vso[task.setvariable variable=x]1 and %s", "##[group]")
         try:

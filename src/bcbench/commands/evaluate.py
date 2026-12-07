@@ -3,6 +3,7 @@ from typing import Annotated, cast
 
 import typer
 from bcbench_core.agent.harness import AgentResult
+from bcbench_core.ci import log_group
 from bcbench_core.evaluation import evaluate_task
 from bcbench_core.exceptions import AgentError
 from bcbench_core.filesystem import prepare_run_dir
@@ -31,7 +32,6 @@ from bcbench.dataset import NL2ALEntry
 from bcbench.dataset.codereview import CodeReviewEntry
 from bcbench.evaluate import CodeReviewPipeline, NL2ALPipeline
 from bcbench.evaluate.codereview_judge_calibration import run_calibration
-from bcbench.github_actions import github_log_group
 from bcbench.paths import SHARED_CONFIG_FILE
 from bcbench.results import BaseEvaluationResult, JudgeBasedEvaluationResult
 from bcbench.results.base import RESULT_FILE_SUFFIX
@@ -101,7 +101,7 @@ def evaluate_copilot(
         # Transitional: remove once every category is migrated
         category.pipeline(agent_config).execute(context, harness)
     else:
-        with github_log_group(f"{context.agent.harness} -- Entry: {entry_id}"):
+        with log_group(_config.env.ci, f"{context.agent.harness} -- Entry: {entry_id}"):
             result: BaseEvaluationResult = evaluate_task(definition.make(agent_config), context, harness, context.agent_request(), on_timeout=definition.timeout_result)
         result.save(run_dir, f"{entry_id}{RESULT_FILE_SUFFIX}")
 
@@ -167,7 +167,7 @@ def evaluate_claude_code(
         # Transitional: remove once every category is migrated
         category.pipeline(agent_config).execute(context, harness)
     else:
-        with github_log_group(f"{context.agent.harness} -- Entry: {entry_id}"):
+        with log_group(_config.env.ci, f"{context.agent.harness} -- Entry: {entry_id}"):
             result: BaseEvaluationResult = evaluate_task(definition.make(agent_config), context, harness, context.agent_request(), on_timeout=definition.timeout_result)
         result.save(run_dir, f"{entry_id}{RESULT_FILE_SUFFIX}")
 
