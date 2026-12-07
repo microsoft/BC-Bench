@@ -27,7 +27,7 @@ contamination_app = typer.Typer(help="Contamination diagnostics for the dataset"
 def filepath_identification(
     entry_id: Annotated[str, typer.Argument(help="Entry ID to evaluate")],
     category: EvaluationCategoryOption = EvaluationCategory.BUG_FIX,
-    model: CopilotModel = "gpt-5.6-luna",
+    model: CopilotModel = "gpt-6.2-sol",
     output_dir: OutputDir = _config.paths.evaluation_results_path,
     run_id: RunId = "contamination_identification",
 ) -> None:

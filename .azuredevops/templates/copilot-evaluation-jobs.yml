@@ -126,7 +126,7 @@ jobs:
         $ErrorActionPreference = 'Stop'
         $PSNativeCommandUseErrorActionPreference = $true
         # Keep in step with .github/actions/install-agent-harnesses/action.yml.
-        npm install --global "@github/copilot@1.0.82"
+        npm install --global "@github/copilot@1.0.114"
         copilot --version
 
   # Sets the secret variable CopilotGitHubToken, valid for one hour: minted after setup, right before the run.

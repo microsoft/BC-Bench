@@ -54,7 +54,7 @@ def evaluate_copilot(
     server_instance: ContainerServerInstance = "",
     mcp_url: ContainerMcpUrl = None,
     company: ContainerCompany = "",
-    model: CopilotModel = "gpt-5.6-luna",
+    model: CopilotModel = "gpt-6.2-sol",
     repo_path: RepoPath = _config.paths.testbed_path,
     output_dir: OutputDir = _config.paths.evaluation_results_path,
     run_id: RunId = "copilot_test_run",
@@ -178,7 +178,7 @@ def evaluate_claude_code(
 @evaluate_app.command("pr-review")
 def evaluate_pr_review(
     entry_id: Annotated[str, typer.Argument(help="Entry ID to run")],
-    model: CopilotModel = "gpt-5.6-luna",
+    model: CopilotModel = "gpt-6.2-sol",
     repo_path: RepoPath = _config.paths.testbed_path,
     output_dir: OutputDir = _config.paths.evaluation_results_path,
     run_id: RunId = "pr_review_test_run",
@@ -262,7 +262,7 @@ def evaluate_bcal(
 
 @evaluate_app.command("judge-calibration")
 def evaluate_judge_calibration(
-    model: CopilotModel = _config.judge.code_review_model,
+    model: Annotated[str, typer.Option(help="Copilot model to judge with")] = _config.judge.code_review_model,
     work_dir: RepoPath = _config.paths.testbed_path,
     min_accuracy: Annotated[float, typer.Option(help="Fail if judge accuracy falls below this")] = 0.8,
 ) -> None:

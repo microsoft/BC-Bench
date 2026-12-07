@@ -12,17 +12,13 @@ on:
       model:
         description: "Copilot model to evaluate"
         required: false
-        default: "gpt-5.6-luna"
+        default: "gpt-6.2-sol"
         type: choice
         options:
-          - "claude-sonnet-5"
-          - "claude-opus-5"
-          - "gpt-5.6-sol"
-          - "gpt-5.6-terra"
-          - "gpt-5.6-luna"
-          - "gpt-5.3-codex"
-          - "mai-code-1.1-flash"
-          - "gemini-3.7-flash"
+          - "gpt-6.2-sol"
+          - "claude-opus-5.5"
+          - "claude-sonnet-5.5"
+          - "mai-code-2"
       category:
         description: "Evaluation category"
         required: false
@@ -84,7 +80,7 @@ jobs:
 
           uv run bcbench contamination filepath-identification "${{ matrix.entry }}" `
             --category "${{ inputs.category || 'bug-fix' }}" `
-            --model "${{ inputs.model || 'gpt-5.6-luna' }}" `
+            --model "${{ inputs.model || 'gpt-6.2-sol' }}" `
             --output-dir "${{ env.IDENTIFICATION_RESULTS_DIR }}"
 
       - name: Upload identification result

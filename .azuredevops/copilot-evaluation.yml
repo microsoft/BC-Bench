@@ -21,16 +21,12 @@ parameters:
 - name: model
   displayName: Copilot model
   type: string
-  default: gpt-5.6-luna
+  default: gpt-6.2-sol
   values:
-  - claude-sonnet-5
-  - claude-opus-5
-  - gpt-5.6-sol
-  - gpt-5.6-terra
-  - gpt-5.6-luna
-  - gpt-5.3-codex
-  - mai-code-1.1-flash
-  - gemini-3.7-flash
+  - gpt-6.2-sol
+  - claude-opus-5.5
+  - claude-sonnet-5.5
+  - mai-code-2
 - name: test_run
   displayName: Test run (a few random entries; scores are not uploaded)
   type: boolean
@@ -47,10 +43,6 @@ parameters:
   displayName: Enable the Business Central MCP server
   type: boolean
   default: false
-- name: max_parallel
-  displayName: Maximum entries running at the same time
-  type: number
-  default: 20
 
 variables:
 - template: /.azuredevops/templates/variables.yml@self
@@ -98,7 +90,7 @@ extends:
           al_mcp: ${{ parameters.al_mcp }}
           al_lsp: ${{ parameters.al_lsp }}
           bc_mcp: ${{ parameters.bc_mcp }}
-          max_parallel: ${{ parameters.max_parallel }}
+          max_parallel: 32
           # Must match EvaluationCategory.requires_container and requires_repo.
           container: ${{ in(parameters.category, 'bug-fix', 'test-generation', 'data-query') }}
           skip_repo: ${{ in(parameters.category, 'data-query') }}
