@@ -63,6 +63,9 @@ def _extract_test_errors(output: str, max_lines: int = 20) -> str:
         "::endgroup::",
         "::error",
         "::warning",
+        "##[group]",
+        "##[endgroup]",
+        "##vso[task.logissue",
         "Running tests for Codeunit",
     )
 
