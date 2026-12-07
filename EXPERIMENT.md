@@ -74,7 +74,7 @@ Results record `ExperimentConfiguration.plugins` as `"<name>@<revision>"` / `"<n
 
 ### Comparing harness versions
 
-A harness-version experiment is a configuration experiment that changes a pin instead of `config.yaml`, so it follows the same process: a branch, the pin update, a BC-Bench version bump per the [versioning policy](CONTRIBUTING.md#versioning-policy), and a draft PR describing what is being evaluated. CLI pins live in [`.github/actions/install-agent-harnesses/action.yml`](.github/actions/install-agent-harnesses/action.yml), and BC PR Review's engine pin is `BC_ALAGENTS_COMMIT` in [`src/bcbench/agent/pr_review/agent.py`](src/bcbench/agent/pr_review/agent.py). The version that actually ran is recorded on every result as `agent_version`, which keeps revisions in separate aggregates without changing `ExperimentConfiguration`.
+A harness-version experiment is a configuration experiment that changes a pin instead of `config.yaml`, so it follows the same process: a branch, the pin update, a BC-Bench version bump per the [versioning policy](CONTRIBUTING.md#versioning-policy), and a draft PR describing what is being evaluated. CLI pins live in [`.github/actions/install-agent-harnesses/action.yml`](.github/actions/install-agent-harnesses/action.yml) and, for the evaluation pipeline, [`.azuredevops/templates/copilot-evaluation-jobs.yml`](.azuredevops/templates/copilot-evaluation-jobs.yml), and BC PR Review's engine pin is `BC_ALAGENTS_COMMIT` in [`src/bcbench/agent/pr_review/agent.py`](src/bcbench/agent/pr_review/agent.py). The version that actually ran is recorded on every result as `agent_version`, which keeps revisions in separate aggregates without changing `ExperimentConfiguration`.
 
 See [Code Review](docs/code-review.md) for BC PR Review's engine revision.
 
@@ -116,36 +116,29 @@ This only generates a patch (no build/test) and finishes in a couple of minutes.
 
 ### 3. Test run (4 entries)
 
-Trigger the evaluation workflow from the **Actions** tab, selecting your experiment branch under *Use workflow from*:
+Queue the Copilot evaluation Azure DevOps pipeline ([`.azuredevops/copilot-evaluation.yml`](.azuredevops/copilot-evaluation.yml)) on your experiment branch:
 
-- **Workflow:** `Evaluation with GitHub Copilot`
-- **`test-run`:** `true` (default — runs 4 entries, ~10 min)
-- **`model`**, **`category`**, **`al-mcp`**, **`al-lsp`**: as needed
+- **`Test run`:** checked (default — runs 4 entries, nothing is uploaded)
+- **`Copilot model`**, **`Category`**, **AL MCP / AL LSP / BC MCP**: as needed
 
 This catches configuration mistakes cheaply. Do not skip it.
 
 ### 4. Single full run
 
-Once the test run passes, do one full-dataset run before committing to repeated runs:
+Once the test run passes, do one full-dataset run before committing to repeated runs: queue the pipeline again with **`Test run`** unchecked.
 
-- **`test-run`:** `false`
-- **`repeat`:** `1`
-
-Review the summary in the workflow log. If anything looks off (unexpected errors, scores far from prior baselines), investigate before spending more compute.
+Review the summary in the pipeline log. If anything looks off (unexpected errors, scores far from prior baselines), investigate before spending more compute.
 
 ### 5. Repeated full runs (typically 5)
 
-Agent runs are noisy, so a single number isn't trustworthy. For results you intend to publish or compare:
+Agent runs are noisy, so a single number isn't trustworthy. For results you intend to publish or compare, queue the same full run several times (typically 5 in total). Queue them from the same commit, so every run evaluates the same configuration.
 
-- **`test-run`:** `false`
-- **`repeat`:** `5` (runs the full dataset 5 times sequentially)
-
-Each run uploads artifacts and updates a `leaderboard/<category>/<run_id>` branch. Merge that branch to publish to the leaderboard.
+Each full run uploads its scores and publishes its `evaluation_summary.json` in the `summary_<attempt>` pipeline artifact. To publish a run to the leaderboard, download it and open a PR with the result of `uv run bcbench result update <path>/evaluation_summary.json`.
 
 ### 6. Reviewing results
 
-- The `summarize-results` job prints per-run scores in the Actions log.
-- Download artifacts locally.
+- The summarize job prints per-run scores in the pipeline log.
+- Download the pipeline artifacts locally.
 - For deeper analysis, see `notebooks/bug-fix/` and `notebooks/test-generation/`.
 
 ---

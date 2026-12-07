@@ -48,7 +48,7 @@ def run_copilot(
     server_instance: ContainerServerInstance = "",
     mcp_url: ContainerMcpUrl = None,
     company: ContainerCompany = "",
-    model: CopilotModel = "gpt-5.6-luna",
+    model: CopilotModel = "gpt-6.2-sol",
     repo_path: RepoPath = _config.paths.testbed_path,
     output_dir: OutputDir = _config.paths.evaluation_results_path,
     al_mcp: Annotated[bool, typer.Option("--al-mcp", help="Enable AL MCP server")] = False,
@@ -142,7 +142,7 @@ def run_claude(
 @run_app.command("pr-review")
 def run_pr_review(
     entry_id: Annotated[str, typer.Argument(help="Entry ID to run")],
-    model: CopilotModel = "gpt-5.6-luna",
+    model: CopilotModel = "gpt-6.2-sol",
     repo_path: RepoPath = _config.paths.testbed_path,
     output_dir: OutputDir = _config.paths.evaluation_results_path,
     engine_path: PRReviewEnginePath = None,

@@ -12,7 +12,7 @@ Treat harness updates as benchmark changes. Work manually; do not create workflo
 1. **Scope:** Check `git status`, identify the current pin in `.github/actions/install-agent-harnesses/action.yml`, and search for all version, model, and default references. Use the latest stable GitHub release unless the user names another version.
 2. **Research:** Read every intervening first-party GitHub release note. Assume the selected stable release is available on npm; do not gate the update on npm publication metadata or change the installation method. Compare changes against BC-Bench's flags, authentication, prompt mode, exit behavior, sandboxing, MCP/LSP/hooks/plugins, output parsing, debug logs, and model IDs. Resolve required compatibility changes before bumping the pin.
 3. **Curate models:** Availability is only a candidate signal. Include models that add a frontier baseline, distinct provider/family, useful cost or speed tier, stable successor, or specific experiment. Exclude superseded, redundant, preview/unstable, unverified, or low-value models. Prefer one representative per role.
-4. **Edit:** Change only the version in the existing workflow/action npm install command; do not change how the harness is installed. Update required compatibility code, synchronize curated models across the Python `Literal`, workflow choices, command defaults, and judge configuration, then search for stale references. Harness or model changes normally require a minor version bump in `pyproject.toml`; follow `CONTRIBUTING.md` for exceptions.
+4. **Edit:** Change only the version in the existing pipeline/workflow/action npm install commands; do not change how the harness is installed. Update required compatibility code, synchronize curated models across the Python `Literal`, pipeline and workflow choices, command defaults, and judge configuration, then search for stale references. Harness or model changes normally require a minor version bump in `pyproject.toml`; follow `CONTRIBUTING.md` for exceptions.
 5. **Validate and report:** Verify the installed version and flags, run focused harness tests and `uv run pre-commit run --all-files`, and run the full suite when compatibility code changed. A test evaluation using the evaluation identity is required before a full run; hand it off when credentials or infrastructure are unavailable. Report version changes, model decisions, release-note impacts, checks run, and remaining risks.
 
 ## Model Decisions
@@ -31,7 +31,7 @@ Use this table when the model set changes:
 - `.github/actions/install-agent-harnesses/action.yml`
 - `src/bcbench/agent/copilot/agent.py` and `src/bcbench/cli_options.py`
 - `packages/bcbench-core/src/bcbench_core/agent/copilot/` (CLI invocation and metrics parsing)
-- `.github/workflows/copilot-evaluation.yml`
+- `.azuredevops/copilot-evaluation.yml` (model choices) and `.azuredevops/templates/copilot-evaluation-jobs.yml` (CLI pin)
 - `.github/workflows/contamination.yml`
 - Defaults under `src/bcbench/commands/` and `src/bcbench/config.py`
 - Copilot-focused tests under `tests/`

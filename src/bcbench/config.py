@@ -12,7 +12,6 @@ from bcbench_core.ci import CI, AzurePipelines, GitHubActions
 from dotenv import load_dotenv
 from pydantic import AliasPath, BaseModel, ConfigDict, Field
 
-from bcbench.cli_options import CopilotModelName
 from bcbench.paths import SHARED_CONFIG_FILE
 
 __all__ = ["Config", "get_config"]
@@ -67,7 +66,7 @@ class JudgeConfig(BaseModel):
 
     model_config = ConfigDict(frozen=True, str_strip_whitespace=True)
 
-    code_review_model: CopilotModelName = Field(validation_alias=AliasPath("judges", "code-review", "model"))
+    code_review_model: str = Field(min_length=1, validation_alias=AliasPath("judges", "code-review", "model"))
     lm_checklist_model: str = Field(min_length=1, validation_alias=AliasPath("judges", "lm-checklist", "model"))
     result_file: str = "judge_results.json"
 

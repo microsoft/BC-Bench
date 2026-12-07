@@ -84,11 +84,11 @@ def test_pr_review_evaluation_is_fixed_to_runner_and_category(tmp_path: Path) ->
 
     assert result.exit_code == 0, result.exception
     [(context, harness)] = executions
-    assert harness == PRReviewHarness(model="gpt-5.6-luna", engine_path=tmp_path)
+    assert harness == PRReviewHarness(model="gpt-6.2-sol", engine_path=tmp_path)
     assert context.agent.harness is HarnessName.PR_REVIEW
     assert context.agent.version == BC_ALAGENTS_COMMIT
     assert context.category is EvaluationCategory.CODE_REVIEW
-    assert context.agent.model == "gpt-5.6-luna"
+    assert context.agent.model == "gpt-6.2-sol"
     get_version.assert_called_once_with(tmp_path)
 
 
@@ -115,7 +115,7 @@ def test_pr_review_run_is_fixed_to_code_review(tmp_path: Path) -> None:
         )
 
     assert result.exit_code == 0, result.exception
-    assert harness.call_args.kwargs["model"] == "gpt-5.6-luna"
+    assert harness.call_args.kwargs["model"] == "gpt-6.2-sol"
     assert harness.call_args.kwargs["engine_path"] == tmp_path
     assert harness.return_value.run.call_args.args[0].task is entry
 

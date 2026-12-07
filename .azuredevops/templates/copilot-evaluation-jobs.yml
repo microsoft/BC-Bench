@@ -1,0 +1,251 @@
+# Jobs of .azuredevops/copilot-evaluation.yml.
+# Scoring runs only if every entry job succeeded, so incomplete runs are never published: re-run the failed jobs first.
+parameters:
+- name: category
+  type: string
+- name: model
+  type: string
+- name: test_run
+  type: boolean
+- name: al_mcp
+  type: boolean
+- name: al_lsp
+  type: boolean
+- name: bc_mcp
+  type: boolean
+- name: max_parallel
+  type: number
+# Whether the category needs a BC container, which runs on the Windows pool
+- name: container
+  type: boolean
+- name: skip_repo
+  type: boolean
+
+jobs:
+- template: /.azuredevops/templates/list-entries-job.yml@self
+  parameters:
+    category: ${{ parameters.category }}
+    test_run: ${{ parameters.test_run }}
+
+- job: evaluate
+  displayName: Evaluate
+  dependsOn: list_entries
+  condition: and(succeeded(), ne(dependencies.list_entries.outputs['dataset.entries'], '{}'))
+  timeoutInMinutes: 180
+  ${{ if not(parameters.skip_repo) }}:
+    uses:
+      repositories:
+      - NAV
+  ${{ if parameters.container }}:
+    pool:
+      name: $(eval_pool_windows)
+      os: windows
+  strategy:
+    matrix: $[ dependencies.list_entries.outputs['dataset.entries'] ]
+    maxParallel: ${{ parameters.max_parallel }}
+  templateContext:
+    outputs:
+    - output: pipelineArtifact
+      displayName: Publish the entry's results
+      condition: succeeded()
+      targetPath: $(ResultsDir)
+      artifactName: results_$(EntryId)
+    # A failed attempt keeps its own name, so re-running the failed job can still publish results_<EntryId>.
+    - output: pipelineArtifact
+      displayName: Publish the failed attempt's results
+      condition: or(failed(), canceled())
+      targetPath: $(ResultsDir)
+      artifactName: results_$(EntryId)_failed_$(System.JobAttempt)
+  steps:
+  # Published even when the job fails before writing any results, and publishing a missing folder fails.
+  - ${{ if parameters.container }}:
+    - powershell: New-Item -ItemType Directory -Force -Path "$(ResultsDir)" | Out-Null
+      displayName: Create the results folder
+  - ${{ else }}:
+    - bash: mkdir -p "$(ResultsDir)"
+      displayName: Create the results folder
+
+  - template: /.azuredevops/templates/install-powershell.yml@self
+    parameters:
+      os: ${{ iif(parameters.container, 'windows', 'linux') }}
+
+  - template: /.azuredevops/templates/setup-python.yml@self
+    parameters:
+      os: ${{ iif(parameters.container, 'windows', 'linux') }}
+
+  # For the GitHub App token step below.
+  - ${{ if parameters.container }}:
+    - template: /.azuredevops/templates/install-azure-cli.yml@self
+
+  - template: /.azuredevops/templates/setup-bc.yml@self
+    parameters:
+      category: ${{ parameters.category }}
+      skip_container: ${{ not(parameters.container) }}
+      skip_repo: ${{ parameters.skip_repo }}
+      bc_mcp: ${{ parameters.bc_mcp }}
+
+  - ${{ if or(parameters.al_mcp, parameters.al_lsp) }}:
+    # The AL tool targets .NET 8 for BC versions before 29.
+    - task: UseDotNet@2
+      displayName: Install .NET 8 runtime
+      inputs:
+        packageType: runtime
+        version: 8.x
+
+    - task: PowerShell@2
+      displayName: Install AL Tool
+      env:
+        ENTRY_ID: $(EntryId)
+      inputs:
+        pwsh: true
+        targetType: inline
+        workingDirectory: $(Build.SourcesDirectory)
+        script: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          Import-Module ./scripts/BenchmarkUtils.psm1 -Force -DisableNameChecking
+          $version = Get-BCBenchEntryVersion -InstanceId $env:ENTRY_ID -Category "${{ parameters.category }}"
+          $framework = if (([System.Version]$version).Major -lt 29) { '8.0' } else { '10.0' }
+          dotnet tool install --global Microsoft.Dynamics.BusinessCentral.Development.Tools --version 18.0.37.11445-beta --framework "net$framework" --source $(nuget_index)
+
+  - task: UseNode@1
+    displayName: Install Node.js
+    inputs:
+      version: 24.x
+
+  - task: PowerShell@2
+    displayName: Install GitHub Copilot CLI
+    retryCountOnTaskFailure: 2
+    env:
+      # Global installs do not read a project-level .npmrc.
+      NPM_CONFIG_USERCONFIG: $(Build.SourcesDirectory)/.azuredevops/.npmrc
+    inputs:
+      pwsh: true
+      targetType: inline
+      script: |
+        $ErrorActionPreference = 'Stop'
+        $PSNativeCommandUseErrorActionPreference = $true
+        # Keep in step with .github/actions/install-agent-harnesses/action.yml.
+        npm install --global "@github/copilot@1.0.114"
+        copilot --version
+
+  # Sets the secret variable CopilotGitHubToken, valid for one hour: minted after setup, right before the run.
+  - template: copilot/copilot-github-app-token.yml@PipelineTemplates
+    parameters:
+      KeyVaultServiceConnection: $(copilot_app_service_connection)
+      GitHubApp:
+        ClientId: $(copilot_app_client_id)
+        KeyVaultName: $(copilot_app_key_vault_name)
+        KeyName: $(copilot_app_key_name)
+        Owner: $(copilot_app_owner)
+        Repository: $(copilot_app_repository)
+        Host: $(copilot_app_host)
+
+  - task: PowerShell@2
+    displayName: Run GitHub Copilot CLI on $(EntryId)
+    timeoutInMinutes: 120
+    env:
+      ENTRY_ID: $(EntryId)
+      MODEL: ${{ parameters.model }}
+      COPILOT_GITHUB_TOKEN: $(CopilotGitHubToken)
+      COPILOT_GH_HOST: $(copilot_app_host)
+      ${{ if parameters.container }}:
+        BC_SERVER_PASSWORD: $(BC_SERVER_PASSWORD)
+    inputs:
+      pwsh: true
+      targetType: inline
+      workingDirectory: $(Build.SourcesDirectory)
+      script: |
+        uv run bcbench evaluate copilot $env:ENTRY_ID `
+          --model $env:MODEL `
+          --category "${{ parameters.category }}" `
+          --repo-path ([IO.Path]::GetFullPath("$(RepoPath)")) `
+          --output-dir "$(ResultsDir)" ${{ iif(parameters.al_mcp, '--al-mcp', '') }} ${{ iif(parameters.al_lsp, '--al-lsp', '') }} ${{ iif(parameters.bc_mcp, '--bc-mcp', '') }}
+        exit $LASTEXITCODE
+
+  - ${{ if parameters.container }}:
+    - template: /.azuredevops/templates/remove-bc-container.yml@self
+
+- job: summarize
+  displayName: ${{ iif(parameters.test_run, 'Summarize (test run, not uploaded)', 'Summarize and publish') }}
+  dependsOn: evaluate
+  timeoutInMinutes: 30
+  variables:
+    SummaryDir: $(ResultsDir)/$(Build.BuildId)
+  templateContext:
+    outputs:
+    # Each attempt has its own name, so a re-run summarize job can publish again.
+    # A full run's evaluation_summary.json goes to the leaderboard with `bcbench result update`.
+    - output: pipelineArtifact
+      displayName: Publish the evaluation summary
+      condition: always()
+      targetPath: $(SummaryDir)
+      artifactName: summary_$(System.JobAttempt)
+  steps:
+  - bash: mkdir -p "$(SummaryDir)"
+    displayName: Create the summary folder
+
+  - template: /.azuredevops/templates/setup-python.yml@self
+
+  - task: DownloadPipelineArtifact@2
+    displayName: Download every entry's results
+    inputs:
+      buildType: current
+      itemPattern: "**/*.jsonl"
+      targetPath: $(Pipeline.Workspace)/entries
+
+  - bash: |
+      set -euo pipefail
+      # A retried entry leaves its failed attempt's artifact beside the successful one; only the successful attempt counts.
+      for artifact in "$(Pipeline.Workspace)"/entries/results_*/; do
+        case "$artifact" in *_failed_[0-9]*/) continue ;; esac
+        cp -R "$artifact". "$(ResultsDir)/"
+      done
+      branch="${BUILD_SOURCEBRANCH#refs/heads/}"
+      uv run bcbench result summarize --category "${{ parameters.category }}" --result-dir "$(ResultsDir)" --bceval-output bceval_results.jsonl --summary-output evaluation_summary.json --git-ref "$branch"
+    displayName: Summarize results
+    workingDirectory: $(Build.SourcesDirectory)
+
+  - bash: uv run bcbench category bceval-config --category "${{ parameters.category }}"
+    name: bceval
+    displayName: Resolve the bc-eval configuration
+    workingDirectory: $(Build.SourcesDirectory)
+
+  # bc-eval comes from the internal Python feed.
+  - task: PipAuthenticate@1
+    displayName: Authenticate with BC_PythonFeed
+    inputs:
+      artifactFeeds: $(System.TeamProject)/BC_PythonFeed
+      onlyAddExtraIndex: false
+
+  - task: AzureCLI@2
+    displayName: ${{ iif(parameters.test_run, 'Score with bc-eval (not uploaded)', 'Score with bc-eval and upload to Kusto') }}
+    env:
+      EVALUATION_AGENT: GitHub Copilot CLI
+      EVALUATION_MODEL: ${{ parameters.model }}
+      EVALUATORS: $(bceval.evaluators)
+      CORE_SCORE: $(bceval.core_score)
+      JUDGE_MODEL: $(bceval.judge_model)
+    inputs:
+      azureSubscription: dynamicssmb2-Dynamics SMB-NavInfrastructure-Test
+      scriptType: bash
+      scriptLocation: inlineScript
+      workingDirectory: $(Build.SourcesDirectory)
+      inlineScript: |
+        set -euo pipefail
+        uv tool install bc-eval==0.11.0 --python 3.13 --index "$PIP_INDEX_URL"
+
+        branch="${BUILD_SOURCEBRANCH#refs/heads/}"
+        run_tags="${EVALUATION_AGENT},${EVALUATION_MODEL//./-},${branch//./-}"
+        bceval metrics calculate \
+          --feature-name "BC-Bench" \
+          --eval-suite-name "${{ parameters.category }}" \
+          --eval-run-name "${EVALUATION_AGENT} (${EVALUATION_MODEL}) - #$(Build.BuildId)" \
+          --tags "$run_tags" \
+          --source "$(Build.SourceVersion)" \
+          --input-file "$(SummaryDir)/bceval_results.jsonl" \
+          --evaluator-definitions "$(Build.SourcesDirectory)/evaluator/scores.py" \
+          --evaluators "$EVALUATORS" \
+          --core-score "$CORE_SCORE" \
+          --metric-definitions "$(Build.SourcesDirectory)/evaluator/metrics.py" \
+          --metrics "bc_bench_metrics" ${{ iif(parameters.test_run, '', '--storage kusto') }}

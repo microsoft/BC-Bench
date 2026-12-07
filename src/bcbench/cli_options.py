@@ -29,7 +29,7 @@ OutputDir = Annotated[Path, typer.Option(help="Directory to save evaluation resu
 
 AgentConfigPath = Annotated[Path, typer.Option("--config", help="Agent config file (prompts, instructions, skills, plugins, MCP)", exists=True, dir_okay=False, readable=True)]
 
-RunId = Annotated[str, typer.Option(envvar="GITHUB_RUN_ID", help="Unique identifier for this evaluation run")]
+RunId = Annotated[str, typer.Option(envvar=["GITHUB_RUN_ID", "BUILD_BUILDID"], help="Unique identifier for this evaluation run")]
 
 ContainerName = Annotated[str, typer.Option(envvar="BC_CONTAINER_NAME", help="BC container name")]
 
@@ -117,14 +117,10 @@ def resolve_evaluation_runtime(
 
 
 CopilotModelName = Literal[
-    "claude-sonnet-5",
-    "claude-opus-5",
-    "gpt-5.6-sol",
-    "gpt-5.6-terra",
-    "gpt-5.6-luna",
-    "gpt-5.3-codex",
-    "mai-code-1.1-flash",
-    "gemini-3.7-flash",
+    "gpt-6.2-sol",
+    "claude-opus-5.5",
+    "claude-sonnet-5.5",
+    "mai-code-2",
 ]
 
 CopilotModel = Annotated[CopilotModelName, typer.Option(help="Copilot model to use")]
