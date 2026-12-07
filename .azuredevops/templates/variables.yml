@@ -28,10 +28,6 @@ variables:
 - name: RepoPath
   value: $(Agent.TempDirectory)/testbed
   readonly: true
-# bcbench reads the run ID from GITHUB_RUN_ID (src/bcbench/cli_options.py).
-- name: GITHUB_RUN_ID
-  value: $(Build.BuildId)
-  readonly: true
 - name: ResultsDir
   value: $(Build.SourcesDirectory)/evaluation_results
   readonly: true

@@ -29,7 +29,7 @@ OutputDir = Annotated[Path, typer.Option(help="Directory to save evaluation resu
 
 AgentConfigPath = Annotated[Path, typer.Option("--config", help="Agent config file (prompts, instructions, skills, plugins, MCP)", exists=True, dir_okay=False, readable=True)]
 
-RunId = Annotated[str, typer.Option(envvar="GITHUB_RUN_ID", help="Unique identifier for this evaluation run")]
+RunId = Annotated[str, typer.Option(envvar=["GITHUB_RUN_ID", "BUILD_BUILDID"], help="Unique identifier for this evaluation run")]
 
 ContainerName = Annotated[str, typer.Option(envvar="BC_CONTAINER_NAME", help="BC container name")]
 

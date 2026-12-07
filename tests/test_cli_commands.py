@@ -15,7 +15,7 @@ from typer.main import get_command
 from typer.testing import CliRunner
 
 from bcbench.cli import app
-from bcbench.cli_options import resolve_agent_runtime, resolve_evaluation_runtime
+from bcbench.cli_options import RunId, resolve_agent_runtime, resolve_evaluation_runtime
 from bcbench.commands import evaluate as evaluate_commands
 from bcbench.commands import run as run_commands
 from bcbench.dataset.dataset_entry import _BugFixTestGenBase
@@ -325,6 +325,28 @@ def test_al_lsp_accepts_resolved_container():
     assert runtime.al_lsp is True
     assert runtime.container.name == "bcbench"
     assert runtime.container.company == "CRONUS"
+
+
+@pytest.mark.parametrize(
+    ("env", "expected"),
+    [
+        ({"BUILD_BUILDID": "4242"}, "4242"),
+        ({"GITHUB_RUN_ID": "1717", "BUILD_BUILDID": "4242"}, "1717"),
+    ],
+)
+def test_run_id_reads_the_ci_run_identifier(monkeypatch, env: dict[str, str], expected: str):
+    monkeypatch.delenv("GITHUB_RUN_ID", raising=False)
+    monkeypatch.delenv("BUILD_BUILDID", raising=False)
+    command = typer.Typer()
+
+    @command.command()
+    def show(run_id: RunId) -> None:
+        typer.echo(run_id)
+
+    result = runner.invoke(command, env=env)
+
+    assert result.exit_code == 0, result.output
+    assert result.stdout.strip() == expected
 
 
 @pytest.mark.integration
