@@ -87,6 +87,10 @@ jobs:
     parameters:
       os: ${{ iif(or(parameters.container, parameters.symbols), 'windows', 'linux') }}
 
+  - template: /.azuredevops/templates/install-gh.yml@self
+    parameters:
+      os: ${{ iif(or(parameters.container, parameters.symbols), 'windows', 'linux') }}
+
   # For the GitHub App token step below.
   - ${{ if or(parameters.container, parameters.symbols) }}:
     - template: /.azuredevops/templates/install-azure-cli.yml@self
@@ -242,7 +246,7 @@ jobs:
       CORE_SCORE: $(bceval.core_score)
       JUDGE_MODEL: $(bceval.judge_model)
       # Identifies the experiment arm in the run name and tags; each result also records it in metadata.experiment.
-      ARM: ${{ iif(eq(parameters.plugin, 'none'), 'no-plugin', parameters.plugin) }}${{ iif(parameters.skill_nudge, '+skill-nudge', '') }}
+      ARM: ${{ iif(eq(parameters.plugin, 'none'), 'no-plugin', parameters.plugin) }}${{ iif(parameters.skill_nudge, '-skill-nudge', '') }}
       RUN_KIND: ${{ iif(parameters.test_run, 'test-run', 'full-run') }}
     inputs:
       azureSubscription: dynamicssmb2-Dynamics SMB-NavInfrastructure-Test

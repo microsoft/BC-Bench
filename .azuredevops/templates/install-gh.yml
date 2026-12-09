@@ -1,0 +1,39 @@
+# Installs the GitHub CLI (gh), which the pool images lack: bcbench-core clones GitHub plugins with `gh repo clone`.
+# Public repositories clone without authentication. Installed in every evaluation job, plugin or not, so that
+# experiment arms differ only in the plugin, not in the tools on the agent's PATH.
+parameters:
+- name: os
+  type: string
+  default: linux
+  values: [linux, windows]
+
+steps:
+- ${{ if eq(parameters.os, 'windows') }}:
+  - pwsh: |
+      $ErrorActionPreference = 'Stop'
+      $ProgressPreference = 'SilentlyContinue'
+      $name = "gh_$(gh_version)_windows_amd64"
+      $base = "https://github.com/cli/cli/releases/download/v$(gh_version)"
+      $dir = Join-Path '$(Agent.ToolsDirectory)' 'gh'
+      Invoke-WebRequest "$base/$name.zip" -OutFile "$dir.zip"
+      Invoke-WebRequest "$base/gh_$(gh_version)_checksums.txt" -OutFile "$dir.checksums.txt"
+      $expected = (Get-Content "$dir.checksums.txt" | Where-Object { $_ -match " $name\.zip$" }).Split(' ')[0]
+      if ((Get-FileHash "$dir.zip" -Algorithm SHA256).Hash -ne $expected) { throw "Checksum mismatch for $name.zip" }
+      Expand-Archive "$dir.zip" -DestinationPath $dir -Force
+      Write-Host "##vso[task.prependpath]$dir\bin"
+      & "$dir\bin\gh.exe" --version
+    displayName: Install GitHub CLI
+    retryCountOnTaskFailure: 2
+- ${{ else }}:
+  - bash: |
+      set -euo pipefail
+      name="gh_$(gh_version)_linux_amd64"
+      base="https://github.com/cli/cli/releases/download/v$(gh_version)"
+      cd "$(Agent.ToolsDirectory)"
+      curl -fsSLO "$base/$name.tar.gz"
+      curl -fsSL "$base/gh_$(gh_version)_checksums.txt" | grep " $name.tar.gz\$" | sha256sum --check
+      tar -xzf "$name.tar.gz"
+      echo "##vso[task.prependpath]$(Agent.ToolsDirectory)/$name/bin"
+      "$name/bin/gh" --version
+    displayName: Install GitHub CLI
+    retryCountOnTaskFailure: 2

@@ -1,5 +1,6 @@
 import json
 import os
+import subprocess
 from pathlib import Path
 from typing import Any
 from unittest.mock import patch
@@ -140,6 +141,19 @@ class TestResolveConfigPlugins:
             resolved = resolve_config_plugins(_plugins_config(_github_entry()), plugin_root)
 
         clone.assert_called_once_with("obra/superpowers", "a" * 40, plugin_root / "superpowers")
+        assert _dirs_by_record(resolved) == {f"superpowers@{'a' * 40}": plugin_root / "superpowers"}
+
+    def test_github_plugin_clone_retries_a_transient_failure(self, plugin_root):
+        outcomes = [subprocess.CalledProcessError(1, "gh"), None]
+
+        def clone(repo, revision, destination):
+            if (outcome := outcomes.pop(0)) is not None:
+                raise outcome
+            _make_plugin(destination)
+
+        with patch("bcbench.agent.shared.plugin.clone_repo_at_revision", side_effect=clone), patch("bcbench.agent.shared.plugin.time.sleep"):
+            resolved = resolve_config_plugins(_plugins_config(_github_entry()), plugin_root)
+
         assert _dirs_by_record(resolved) == {f"superpowers@{'a' * 40}": plugin_root / "superpowers"}
 
     def test_github_plugin_never_lands_in_the_repo_under_evaluation(self, tmp_path, plugin_root):

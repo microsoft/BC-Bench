@@ -17,6 +17,10 @@ variables:
 - name: powershell_version
   value: 7.6.6
   readonly: true
+# GitHub CLI release installed by install-gh.yml.
+- name: gh_version
+  value: 2.106.1
+  readonly: true
 # pyproject.toml's index, also used to install uv itself.
 - name: python_index
   value: https://packagefeedproxy.microsoft.io/pypi/simple

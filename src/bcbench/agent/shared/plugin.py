@@ -1,6 +1,8 @@
 import json
 import logging
 import shutil
+import subprocess
+import time
 from collections.abc import Mapping
 from pathlib import Path
 
@@ -100,7 +102,7 @@ def _resolve_plugin(plugin: PluginConfig, plugin_root: Path, allow_copilot_manif
             plugin_dir = Path(plugin.path).expanduser().resolve()
         case "github":
             clone_dir: Path = _clone_dir(plugin, plugin_root)
-            clone_repo_at_revision(str(plugin.repo), str(plugin.revision), clone_dir)
+            _clone_with_retries(str(plugin.repo), str(plugin.revision), clone_dir)
             plugin_dir = _plugin_dir_in_clone(clone_dir, plugin)
 
     if not _has_plugin_manifest(plugin_dir, allow_copilot_manifest):
@@ -110,6 +112,20 @@ def _resolve_plugin(plugin: PluginConfig, plugin_root: Path, allow_copilot_manif
 
     logger.info(f"Loading plugin {plugin.record} from {plugin_dir}")
     return plugin_dir
+
+
+def _clone_with_retries(repo: str, revision: str, clone_dir: Path, attempts: int = 3) -> None:
+    # A network blip while cloning would otherwise fail the whole entry before the agent runs
+    for attempt in range(1, attempts + 1):
+        try:
+            clone_repo_at_revision(repo, revision, clone_dir)
+        except subprocess.CalledProcessError:
+            if attempt == attempts:
+                raise
+            logger.warning(f"Cloning {repo} failed (attempt {attempt} of {attempts}); retrying")
+            time.sleep(5 * attempt)
+        else:
+            return
 
 
 def _clone_dir(plugin: PluginConfig, plugin_root: Path) -> Path:
