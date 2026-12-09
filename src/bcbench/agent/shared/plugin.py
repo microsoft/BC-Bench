@@ -7,7 +7,7 @@ from collections.abc import Mapping
 from pathlib import Path
 
 from bcbench_core.exceptions import AgentError
-from bcbench_core.git import clone_repo_at_revision
+from bcbench_core.filesystem import remove_tree
 
 from bcbench.types import AgentConfig, PluginConfig
 
@@ -102,7 +102,7 @@ def _resolve_plugin(plugin: PluginConfig, plugin_root: Path, allow_copilot_manif
             plugin_dir = Path(plugin.path).expanduser().resolve()
         case "github":
             clone_dir: Path = _clone_dir(plugin, plugin_root)
-            _clone_with_retries(str(plugin.repo), str(plugin.revision), clone_dir)
+            _fetch_with_retries(str(plugin.repo), str(plugin.revision), clone_dir)
             plugin_dir = _plugin_dir_in_clone(clone_dir, plugin)
 
     if not _has_plugin_manifest(plugin_dir, allow_copilot_manifest):
@@ -114,15 +114,32 @@ def _resolve_plugin(plugin: PluginConfig, plugin_root: Path, allow_copilot_manif
     return plugin_dir
 
 
-def _clone_with_retries(repo: str, revision: str, clone_dir: Path, attempts: int = 3) -> None:
-    # A network blip while cloning would otherwise fail the whole entry before the agent runs
+def fetch_github_revision(repo: str, revision: str, destination: Path) -> None:
+    """Check out `revision` of the public GitHub repository `repo` into `destination`, replacing it.
+
+    Fetches anonymously over HTTPS with plain git, so evaluation agents need neither the GitHub CLI nor a token.
+    """
+    logger.info(f"Fetching {repo} @ {revision} into {destination}")
+    if destination.exists():
+        remove_tree(destination)
+    destination.mkdir(parents=True)
+    for args in (["init", "--quiet"], ["fetch", "--quiet", "--depth=1", f"https://github.com/{repo}.git", revision], ["checkout", "--quiet", "FETCH_HEAD"]):
+        try:
+            subprocess.run(["git", "-C", str(destination), *args], capture_output=True, encoding="utf-8", check=True)
+        except subprocess.CalledProcessError as e:
+            logger.exception(f"git {args[0]} of {repo} @ {revision} failed: {e.stderr}")
+            raise
+
+
+def _fetch_with_retries(repo: str, revision: str, clone_dir: Path, attempts: int = 3) -> None:
+    # A network blip while fetching would otherwise fail the whole entry before the agent runs
     for attempt in range(1, attempts + 1):
         try:
-            clone_repo_at_revision(repo, revision, clone_dir)
+            fetch_github_revision(repo, revision, clone_dir)
         except subprocess.CalledProcessError:
             if attempt == attempts:
                 raise
-            logger.warning(f"Cloning {repo} failed (attempt {attempt} of {attempts}); retrying")
+            logger.warning(f"Fetching {repo} failed (attempt {attempt} of {attempts}); retrying")
             time.sleep(5 * attempt)
         else:
             return

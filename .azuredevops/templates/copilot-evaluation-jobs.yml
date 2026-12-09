@@ -87,10 +87,6 @@ jobs:
     parameters:
       os: ${{ iif(or(parameters.container, parameters.symbols), 'windows', 'linux') }}
 
-  - template: /.azuredevops/templates/install-gh.yml@self
-    parameters:
-      os: ${{ iif(or(parameters.container, parameters.symbols), 'windows', 'linux') }}
-
   # For the GitHub App token step below.
   - ${{ if or(parameters.container, parameters.symbols) }}:
     - template: /.azuredevops/templates/install-azure-cli.yml@self

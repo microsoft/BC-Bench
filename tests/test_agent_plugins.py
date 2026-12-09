@@ -137,27 +137,27 @@ class TestResolveConfigPlugins:
             resolve_config_plugins(_plugins_config(_local_entry(tmp_path / "not-a-plugin")), plugin_root)
 
     def test_github_plugin_is_cloned_into_the_plugin_root(self, plugin_root):
-        with patch("bcbench.agent.shared.plugin.clone_repo_at_revision", side_effect=lambda repo, revision, destination: _make_plugin(destination)) as clone:
+        with patch("bcbench.agent.shared.plugin.fetch_github_revision", side_effect=lambda repo, revision, destination: _make_plugin(destination)) as clone:
             resolved = resolve_config_plugins(_plugins_config(_github_entry()), plugin_root)
 
         clone.assert_called_once_with("obra/superpowers", "a" * 40, plugin_root / "superpowers")
         assert _dirs_by_record(resolved) == {f"superpowers@{'a' * 40}": plugin_root / "superpowers"}
 
     def test_github_plugin_clone_retries_a_transient_failure(self, plugin_root):
-        outcomes = [subprocess.CalledProcessError(1, "gh"), None]
+        outcomes = [subprocess.CalledProcessError(128, "git"), None]
 
         def clone(repo, revision, destination):
             if (outcome := outcomes.pop(0)) is not None:
                 raise outcome
             _make_plugin(destination)
 
-        with patch("bcbench.agent.shared.plugin.clone_repo_at_revision", side_effect=clone), patch("bcbench.agent.shared.plugin.time.sleep"):
+        with patch("bcbench.agent.shared.plugin.fetch_github_revision", side_effect=clone), patch("bcbench.agent.shared.plugin.time.sleep"):
             resolved = resolve_config_plugins(_plugins_config(_github_entry()), plugin_root)
 
         assert _dirs_by_record(resolved) == {f"superpowers@{'a' * 40}": plugin_root / "superpowers"}
 
     def test_github_plugin_never_lands_in_the_repo_under_evaluation(self, tmp_path, plugin_root):
-        with patch("bcbench.agent.shared.plugin.clone_repo_at_revision", side_effect=lambda repo, revision, destination: _make_plugin(destination)):
+        with patch("bcbench.agent.shared.plugin.fetch_github_revision", side_effect=lambda repo, revision, destination: _make_plugin(destination)):
             resolved = resolve_config_plugins(_plugins_config(_github_entry()), plugin_root)
 
         testbed = tmp_path / "repo"
@@ -166,7 +166,7 @@ class TestResolveConfigPlugins:
         assert resolved_dirs == [plugin_root / "superpowers"]
 
     def test_github_path_selects_a_subfolder_of_the_clone(self, plugin_root):
-        with patch("bcbench.agent.shared.plugin.clone_repo_at_revision", side_effect=lambda repo, revision, destination: _make_plugin(destination / "plugins" / "inner")):
+        with patch("bcbench.agent.shared.plugin.fetch_github_revision", side_effect=lambda repo, revision, destination: _make_plugin(destination / "plugins" / "inner")):
             resolved = resolve_config_plugins(_plugins_config(_github_entry(path="plugins/inner")), plugin_root)
 
         assert _dirs_by_record(resolved) == {f"superpowers@{'a' * 40}": plugin_root / "superpowers" / "plugins" / "inner"}
@@ -174,7 +174,7 @@ class TestResolveConfigPlugins:
     def test_preserves_config_order_across_sources(self, tmp_path, plugin_root):
         local = _make_plugin(tmp_path / "local-plugin")
 
-        with patch("bcbench.agent.shared.plugin.clone_repo_at_revision", side_effect=lambda repo, revision, destination: _make_plugin(destination)):
+        with patch("bcbench.agent.shared.plugin.fetch_github_revision", side_effect=lambda repo, revision, destination: _make_plugin(destination)):
             resolved = resolve_config_plugins(_plugins_config(_github_entry(), _local_entry(local)), plugin_root)
 
         assert [plugin.record for plugin, _ in resolved] == [f"superpowers@{'a' * 40}", "probe@local"]
@@ -202,7 +202,7 @@ class TestGithubPluginConfinement:
 
     @pytest.mark.parametrize("name", ["../escaped", "../../NAV", "nested/name", "."])
     def test_name_escaping_the_plugin_root_is_rejected_before_cloning(self, name, plugin_root):
-        with patch("bcbench.agent.shared.plugin.clone_repo_at_revision") as clone, pytest.raises(AgentError, match="must be a single directory directly under"):
+        with patch("bcbench.agent.shared.plugin.fetch_github_revision") as clone, pytest.raises(AgentError, match="must be a single directory directly under"):
             resolve_config_plugins(_plugins_config(_github_entry(name=name)), plugin_root)
 
         clone.assert_not_called()
@@ -210,7 +210,7 @@ class TestGithubPluginConfinement:
     @pytest.mark.parametrize("path", ["../other-plugin", "plugins/../../elsewhere", "/absolute/plugin"])
     def test_path_escaping_the_clone_is_rejected(self, path, plugin_root):
         with (
-            patch("bcbench.agent.shared.plugin.clone_repo_at_revision", side_effect=lambda repo, revision, destination: _make_plugin(destination)),
+            patch("bcbench.agent.shared.plugin.fetch_github_revision", side_effect=lambda repo, revision, destination: _make_plugin(destination)),
             pytest.raises(AgentError, match="resolves outside its clone"),
         ):
             resolve_config_plugins(_plugins_config(_github_entry(path=path)), plugin_root)
