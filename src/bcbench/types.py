@@ -512,25 +512,6 @@ class EvaluationCategory(StrEnum):
 
         return issubclass(self.entry_class, RepoGroundedEntry)
 
-    @property
-    def runner(self) -> str:
-        """GitHub Actions runner label for evaluating this category.
-
-        Only categories that require building BaseApp needs self-hosted runners.
-        """
-        if (definition := self.definition) is not None:
-            return definition.runner
-
-        match self:
-            case EvaluationCategory.BUG_FIX | EvaluationCategory.TEST_GENERATION | EvaluationCategory.DATA_QUERY:
-                return "GitHub-BCBench"
-            case EvaluationCategory.CODE_REVIEW | EvaluationCategory.EXT_REQUEST_IMPLEMENT | EvaluationCategory.EXT_REQUEST_TRIAGE:
-                return "ubuntu-latest"
-            case EvaluationCategory.NL2AL:
-                return "windows-latest"
-
-        raise ValueError(f"Unknown evaluation category: {self}")
-
 
 type TestGenerationInput = Literal["problem-statement", "gold-patch", "both"]
 

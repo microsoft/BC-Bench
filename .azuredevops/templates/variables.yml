@@ -1,0 +1,33 @@
+variables:
+# Shared with BC-Evals' eval pipelines. Linux runs orchestration, Windows runs the BC containers.
+- name: eval_pool_linux
+  value: d365bc-agentpool-BC-Evals-Linux
+  readonly: true
+- name: eval_pool_windows
+  value: d365bc-agentpool-BC-Evals-Win
+  readonly: true
+# Keep in step with .github/actions/setup-python-uv/action.yml.
+- name: uv_version
+  value: 0.12.19
+  readonly: true
+# Windows jobs install this release from DynamicsSMBPackages, which needs an exact one; it must match .python-version.
+- name: windows_python_version
+  value: 3.13.17
+  readonly: true
+- name: powershell_version
+  value: 7.6.6
+  readonly: true
+# pyproject.toml's index, also used to install uv itself.
+- name: python_index
+  value: https://packagefeedproxy.microsoft.io/pypi/simple
+  readonly: true
+# The same proxy for .NET tools.
+- name: nuget_index
+  value: https://packagefeedproxy.microsoft.io/nuget/v3/index.json
+  readonly: true
+- name: RepoPath
+  value: $(Agent.TempDirectory)/testbed
+  readonly: true
+- name: ResultsDir
+  value: $(Build.SourcesDirectory)/evaluation_results
+  readonly: true

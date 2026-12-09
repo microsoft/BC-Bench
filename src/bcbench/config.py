@@ -8,10 +8,10 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import yaml
+from bcbench_core.ci import CI, AzurePipelines, GitHubActions
 from dotenv import load_dotenv
 from pydantic import AliasPath, BaseModel, ConfigDict, Field
 
-from bcbench.cli_options import CopilotModelName
 from bcbench.paths import SHARED_CONFIG_FILE
 
 __all__ = ["Config", "get_config"]
@@ -66,7 +66,7 @@ class JudgeConfig(BaseModel):
 
     model_config = ConfigDict(frozen=True, str_strip_whitespace=True)
 
-    code_review_model: CopilotModelName = Field(validation_alias=AliasPath("judges", "code-review", "model"))
+    code_review_model: str = Field(min_length=1, validation_alias=AliasPath("judges", "code-review", "model"))
     lm_checklist_model: str = Field(min_length=1, validation_alias=AliasPath("judges", "lm-checklist", "model"))
     result_file: str = "judge_results.json"
 
@@ -79,21 +79,27 @@ class JudgeConfig(BaseModel):
 class EnvironmentConfig:
     """Environment-specific configuration."""
 
+    ci: CI | None
     # GitHub Actions
-    github_output: str | None
     github_step_summary: str | None
-    github_actions: bool
     runner_debug: bool
 
     @classmethod
     def from_environment(cls) -> EnvironmentConfig:
         """Load configuration from environment variables."""
         return cls(
-            github_output=os.getenv("GITHUB_OUTPUT"),
+            ci=_detect_ci(),
             github_step_summary=os.getenv("GITHUB_STEP_SUMMARY"),
-            github_actions=os.getenv("GITHUB_ACTIONS") == "true",
             runner_debug=os.getenv("RUNNER_DEBUG") == "1",
         )
+
+
+def _detect_ci() -> CI | None:
+    if os.getenv("GITHUB_ACTIONS") == "true":
+        return GitHubActions(output_file=Path(output) if (output := os.getenv("GITHUB_OUTPUT")) else None)
+    if os.getenv("TF_BUILD") == "True":
+        return AzurePipelines()
+    return None
 
 
 @dataclass(frozen=True)

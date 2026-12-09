@@ -9,7 +9,6 @@ from bcbench.config import JudgeConfig
     "judges",
     [
         {"code-review": {}, "lm-checklist": {"model": "lm-model"}},
-        {"code-review": {"model": "unknown-model"}, "lm-checklist": {"model": "lm-model"}},
         {"code-review": {"model": "gpt-5.3-codex"}, "lm-checklist": {"model": " "}},
     ],
 )

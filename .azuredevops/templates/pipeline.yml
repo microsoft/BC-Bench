@@ -1,0 +1,23 @@
+# 1ES Pipeline Templates (https://aka.ms/1espt) wrapper, as in BC-Evals' eval pipelines.
+# Publish artifacts through templateContext.outputs on each job: 1ES PT rejects plain publish steps.
+parameters:
+- name: stages
+  type: stageList
+
+extends:
+  template: v1/1ES.Unofficial.PipelineTemplate.yml@1esPipelines
+  parameters:
+    pool:
+      name: $(eval_pool_linux)
+      os: linux
+    settings:
+      # No named policy covers every endpoint the evaluations reach, so allow all outbound traffic except the CFSClean2 blocklist.
+      networkIsolationPolicy: Permissive,CFSClean2
+    sdl:
+      # The source-scanning tools only run on Windows.
+      sourceAnalysisPool:
+        name: $(eval_pool_windows)
+        os: windows
+      policheck:
+        break: true
+    stages: ${{ parameters.stages }}

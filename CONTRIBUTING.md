@@ -76,15 +76,9 @@ uv run pre-commit run --all-files
 
 Replace the dataset tasks with your own, you can keep the ones from `BCApps` as the repository is public. The tasks follow `<organization>__<repo>-<PR#number>`, the `<organization>/<repo>` by default points to GitHub repositories. If your tasks come from Azure DevOps, update the ADO branch in `scripts/BCBenchUtils.psm1` (currently hardcoded to `microsoftinternal`).
 
-### GitHub Actions
+### Azure DevOps pipelines
 
-The upstream workflows are wired for Microsoft's internal environment. To run them on your fork:
-
-- Replace self-hosted runner label `GitHub-BCBench` with the standard GitHub Action runners.
-- Remove or update GitHub environment `ado-read`, it is used to clone from Azure DevOps.
-- Set repository secrets:
-  - `COPILOT_PAT` — GitHub Copilot CLI tokens
-- Remove the Braintrust / bc-eval upload in `.github/workflows/summarize-results.yml`.
+Copilot evaluation and dataset validation run as Azure DevOps pipelines in [`.azuredevops/`](.azuredevops/), wired for Microsoft's internal environment (agent pools, the internal NAV repository, Copilot authentication, and the bc-eval upload to Kusto). On a fork, run evaluations locally with `bcbench evaluate`, or adapt the pipelines to your own pools, Copilot credentials and scoring.
 
 ## Versioning Policy
 
@@ -122,10 +116,10 @@ Use the repository's [`update-agent-harness` skill](.github/skills/update-agent-
 
 The short maintainer checklist is:
 
-1. Find the current hardcoded CLI pin in [`.github/actions/install-agent-harnesses/action.yml`](.github/actions/install-agent-harnesses/action.yml) (BC PR Review's engine is pinned by `BC_ALAGENTS_COMMIT` in [`src/bcbench/agent/pr_review/agent.py`](src/bcbench/agent/pr_review/agent.py)).
+1. Find the current hardcoded CLI pins in [`.github/actions/install-agent-harnesses/action.yml`](.github/actions/install-agent-harnesses/action.yml) and [`.azuredevops/templates/copilot-evaluation-jobs.yml`](.azuredevops/templates/copilot-evaluation-jobs.yml) (BC PR Review's engine is pinned by `BC_ALAGENTS_COMMIT` in [`src/bcbench/agent/pr_review/agent.py`](src/bcbench/agent/pr_review/agent.py)).
 2. Review first-party release notes for every version between the current and target pins. Check BC-Bench's flags, authentication, non-interactive behavior, logs, and metrics parsing for breaking changes.
 3. Curate models for benchmark value. Do not add every available model: prefer models that represent a new frontier, provider, capability, or cost tier, and skip older or redundant models that add little comparative value.
-4. Keep model choices and defaults synchronized across `src/bcbench/cli_options.py`, evaluation workflows, command defaults, and judge configuration.
+4. Keep model choices and defaults synchronized across `src/bcbench/cli_options.py`, the evaluation pipeline and workflows, command defaults, and judge configuration.
 5. Bump the benchmark version in [`pyproject.toml`](pyproject.toml) according to the Versioning Policy. Harness and model-list changes normally require a minor bump.
 6. Run focused compatibility tests, pre-commit, and a test evaluation with the evaluation identity before merging.
 
@@ -141,7 +135,14 @@ Keep evaluation tools pinned so benchmark runs remain reproducible. For example,
 
 ### Refresh BC sandbox artifacts
 
-Public `w1` sandbox URLs are pinned by version in [`scripts/BCBenchArtifactPins.json`](scripts/BCBenchArtifactPins.json), so we are more resilient to upstream changes. Manual dataset-validation runs use the saved pins. The scheduled run resolves the latest URLs, verifies them across the full bug-fix dataset, and pushes a pins-only branch for a manual PR only if every job succeeds. BC Insider artifacts remain dynamically resolved.
+Public `w1` sandbox URLs are pinned by version in [`scripts/BCBenchArtifactPins.json`](scripts/BCBenchArtifactPins.json), so we are more resilient to upstream changes. The dataset validation Azure DevOps pipeline ([`.azuredevops/dataset-validation.yml`](.azuredevops/dataset-validation.yml)) verifies the bug-fix dataset against these pins weekly. BC Insider artifacts remain dynamically resolved.
+
+To refresh the pins, resolve the latest URLs with BcContainerHelper installed, then queue the dataset validation pipeline on the branch before opening a PR:
+
+```powershell
+Import-Module ./scripts/BenchmarkUtils.psm1 -Force -DisableNameChecking
+(Get-BCBenchLatestArtifactUrls | ConvertTo-Json -Depth 2) + "`n" | Set-Content -NoNewline scripts/BCBenchArtifactPins.json
+```
 
 ### Bump the BC PR Review engine
 

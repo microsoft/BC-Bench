@@ -69,7 +69,7 @@ class TestDeclaredArticles:
 
     def test_superseded_singular_article_key_is_rejected(self):
         with pytest.raises(ValidationError, match="article"):
-            ReviewComment.model_validate({"file": "src/A.al", "line_start": 1, "body": "x", "article": "security/secrettext-for-credentials"})
+            ReviewComment(file="src/A.al", line_start=1, body="x", article="security/secrettext-for-credentials")  # ty: ignore[unknown-argument]
 
     def test_unannotated_entry_declares_nothing(self):
         entry = _entry("synthetic__security-002", comments=[_comment("finding")])

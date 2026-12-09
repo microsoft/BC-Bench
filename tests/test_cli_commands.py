@@ -9,12 +9,13 @@ import click
 import pytest
 import typer
 from bcbench_core.agent.metrics import AgentMetrics
+from bcbench_core.ci import AzurePipelines
 from bcbench_core.exceptions import AgentError
 from typer.main import get_command
 from typer.testing import CliRunner
 
 from bcbench.cli import app
-from bcbench.cli_options import resolve_agent_runtime, resolve_evaluation_runtime
+from bcbench.cli_options import RunId, resolve_agent_runtime, resolve_evaluation_runtime
 from bcbench.commands import evaluate as evaluate_commands
 from bcbench.commands import run as run_commands
 from bcbench.dataset.dataset_entry import _BugFixTestGenBase
@@ -324,6 +325,28 @@ def test_al_lsp_accepts_resolved_container():
     assert runtime.al_lsp is True
     assert runtime.container.name == "bcbench"
     assert runtime.container.company == "CRONUS"
+
+
+@pytest.mark.parametrize(
+    ("env", "expected"),
+    [
+        ({"BUILD_BUILDID": "4242"}, "4242"),
+        ({"GITHUB_RUN_ID": "1717", "BUILD_BUILDID": "4242"}, "1717"),
+    ],
+)
+def test_run_id_reads_the_ci_run_identifier(monkeypatch, env: dict[str, str], expected: str):
+    monkeypatch.delenv("GITHUB_RUN_ID", raising=False)
+    monkeypatch.delenv("BUILD_BUILDID", raising=False)
+    command = typer.Typer()
+
+    @command.command()
+    def show(run_id: RunId) -> None:
+        typer.echo(run_id)
+
+    result = runner.invoke(command, env=env)
+
+    assert result.exit_code == 0, result.output
+    assert result.stdout.strip() == expected
 
 
 @pytest.mark.integration
@@ -1422,3 +1445,30 @@ def test_result_update_groups_by_benchmark_version(tmp_path):
     agg_versions = {a["benchmark_version"] for a in updated["aggregate"]}
     assert run_versions == {"0.1.0", "0.2.0"}
     assert agg_versions == {"0.1.0", "0.2.0"}
+
+
+@pytest.fixture
+def azure_pipelines(monkeypatch):
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    monkeypatch.setenv("TF_BUILD", "True")
+
+
+@pytest.mark.usefixtures("azure_pipelines")
+def test_cli_sets_up_logging_for_azure_pipelines():
+    with patch("bcbench.cli.setup_logging") as setup_logging:
+        result = runner.invoke(app, ["category", "list"])
+
+    assert result.exit_code == 0
+    assert setup_logging.call_args.kwargs["ci"] == AzurePipelines()
+
+
+@pytest.mark.usefixtures("azure_pipelines")
+def test_dataset_list_writes_azure_pipelines_job_matrix():
+    result = runner.invoke(app, ["dataset", "list", "--category", "bug-fix", "--test-run", "--step-output", "entries"])
+
+    assert result.exit_code == 0
+    command = "##vso[task.setvariable variable=entries;isOutput=true]"
+    matrix = json.loads(next(line for line in result.stdout.splitlines() if line.startswith(command)).removeprefix(command))
+    dataset_ids = {entry.instance_id for entry in EvaluationCategory.BUG_FIX.entry_class.load(EvaluationCategory.BUG_FIX.dataset_path())}
+    assert len(matrix) == 4
+    assert {configuration["EntryId"] for configuration in matrix.values()} <= dataset_ids

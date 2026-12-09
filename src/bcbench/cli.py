@@ -47,7 +47,7 @@ def logging_callback(
 ) -> None:
     """Setup logging for all commands."""
     env = get_config().env
-    setup_logging(app_logger="bcbench", debug=verbose or env.runner_debug, github_actions=env.github_actions, azure_pipelines=False)
+    setup_logging(app_logger="bcbench", debug=verbose or env.runner_debug, ci=env.ci)
 
 
 if __name__ == "__main__":
