@@ -122,9 +122,12 @@ def resolve_evaluation_runtime(
 
 CopilotModelName = Literal[
     "gpt-6.2-sol",
+    "gpt-5.6-luna",
     "claude-opus-5.5",
     "claude-sonnet-5.5",
+    "claude-sonnet-5",
     "mai-code-2",
+    "mai-code-2-flash",
 ]
 
 CopilotModel = Annotated[CopilotModelName, typer.Option(help="Copilot model to use")]

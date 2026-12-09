@@ -1,13 +1,15 @@
 """Integration tests for CLI commands using Typer's CliRunner."""
 
 import json
+from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, get_args
 from unittest.mock import PropertyMock, patch
 
 import click
 import pytest
 import typer
+import yaml
 from bcbench_core.agent.metrics import AgentMetrics
 from bcbench_core.ci import AzurePipelines
 from bcbench_core.exceptions import AgentError
@@ -15,7 +17,7 @@ from typer.main import get_command
 from typer.testing import CliRunner
 
 from bcbench.cli import app
-from bcbench.cli_options import RunId, resolve_agent_runtime, resolve_evaluation_runtime
+from bcbench.cli_options import CopilotModelName, RunId, resolve_agent_runtime, resolve_evaluation_runtime
 from bcbench.commands import evaluate as evaluate_commands
 from bcbench.commands import run as run_commands
 from bcbench.dataset.dataset_entry import _BugFixTestGenBase
@@ -1472,3 +1474,10 @@ def test_dataset_list_writes_azure_pipelines_job_matrix():
     dataset_ids = {entry.instance_id for entry in EvaluationCategory.BUG_FIX.entry_class.load(EvaluationCategory.BUG_FIX.dataset_path())}
     assert len(matrix) == 4
     assert {configuration["EntryId"] for configuration in matrix.values()} <= dataset_ids
+
+
+def test_pipeline_model_choices_are_accepted_by_the_cli():
+    pipeline = yaml.safe_load((Path(__file__).parents[1] / ".azuredevops" / "copilot-evaluation.yml").read_text(encoding="utf-8"))
+    pipeline_models = next(parameter["values"] for parameter in pipeline["parameters"] if parameter["name"] == "model")
+
+    assert set(pipeline_models) <= set(get_args(CopilotModelName))
