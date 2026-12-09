@@ -87,5 +87,5 @@ def invoke_copilot(prompt: str, model: str, work_dir: Path, timeout: int, env: M
         sys.stderr.write(result.stderr)
         sys.stderr.flush()
 
-    metrics, final_response = parse_output(result.stdout.splitlines(), log_transcript=True)
+    metrics, final_response = parse_output(result.stdout.splitlines(), log_transcript=True, plugin_dirs=options.plugin_dirs)
     return metrics, final_response or ""

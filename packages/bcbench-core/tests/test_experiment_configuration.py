@@ -102,3 +102,6 @@ class TestExperimentConfiguration:
 
         assert config.plugins == []
         assert not config.is_empty()
+
+    def test_skill_nudge_is_not_empty_config(self):
+        assert not ExperimentConfiguration(skill_nudge=True).is_empty()

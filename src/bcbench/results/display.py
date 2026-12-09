@@ -33,6 +33,7 @@ def create_console_summary(results: Sequence[BaseEvaluationResult], summary: Eva
     console.print(f"Skills: [bold]{'Yes' if results[0].experiment and results[0].experiment.skills_enabled else 'No'}[/bold]")
     console.print(f"Custom Agent: [bold]{results[0].experiment.custom_agent if results[0].experiment and results[0].experiment.custom_agent else 'N/A'}[/bold]")
     console.print(f"Plugins: [bold]{', '.join(results[0].experiment.plugins) if results[0].experiment and results[0].experiment.plugins else 'None'}[/bold]")
+    console.print(f"Skill Nudge: [bold]{'Yes' if results[0].experiment and results[0].experiment.skill_nudge else 'No'}[/bold]")
 
     metrics = summary.render_console_metrics()
     if metrics is not None:
@@ -102,6 +103,7 @@ def create_github_job_summary(results: Sequence[BaseEvaluationResult], summary: 
             f"- Skills: {'Yes' if results[0].experiment and results[0].experiment.skills_enabled else 'No'}",
             f"- Custom Agent: {results[0].experiment.custom_agent if results[0].experiment and results[0].experiment.custom_agent else 'N/A'}",
             f"- Plugins: {', '.join(results[0].experiment.plugins) if results[0].experiment and results[0].experiment.plugins else 'None'}",
+            f"- Skill Nudge: {'Yes' if results[0].experiment and results[0].experiment.skill_nudge else 'No'}",
         ]
     )
     sections: list[str] = [header_section, *(section for section in [metrics_section, tool_usage_section] if section), "## Detailed Results\n\n"]

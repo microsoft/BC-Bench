@@ -26,6 +26,7 @@ All configurations live in [`config.yaml`](src/bcbench/agent/shared/config.yaml)
 | `agents.enabled` and `agents.name` | `false` | Copy **only** `instructions/<profile>/agents/` and pass `--agent=<name>` to the CLI |
 | `mcp.servers` | _(none)_ | List of MCP servers to register |
 | `plugins` | _(all disabled)_ | List of agent plugins to load for the run — one entry per plugin, local or cloned from GitHub at a revision, passed to the CLI via `--plugin-dir` |
+| `prompt.skill-nudge` | `false` | Append a subtle nudge to consider the available skills to the task prompt (see [Encouraging plugin usage](#encouraging-plugin-usage)) |
 
 Note: `instructions.enabled: true` is a superset — you don't also need to enable `skills` or `agents` to get them. Use `skills`/`agents` when you want to isolate the effect of just that piece.
 
@@ -85,14 +86,33 @@ Loading a plugin makes its capabilities **available** — it does not guarantee 
 - **MCP servers / hooks are non-discretionary.** An MCP server's tools and a plugin's hooks are loaded every run and exercised automatically (a `SessionStart` hook can even inject context). Nothing extra is needed to test these.
 - **Skills are discretionary.** The agent *sees* the loaded skills (they appear in the model's available-skills list, verified — including task-relevant ones like `systematic-debugging` for a bug-fix), but only invokes one when it judges it worthwhile. On a well-specified task (bug-fix, code-review) it typically just does the work directly and invokes nothing. So to test a **skill** plugin you must *encourage* usage.
 
-To encourage a skill, use the **custom instructions** lever (`instructions` toggle → the repo's `AGENTS.md`): even a light nudge flips skill usage on. Append a subtle nudge like the one below to the target repo's `AGENTS.md` (under `src/bcbench/agent/shared/instructions/<profile>/`) and set `instructions.enabled: true`:
+To encourage a skill, use the **skill nudge** (`prompt.skill-nudge` in `config.yaml`, enabled per run with `--skill-nudge`): even a light nudge can flip skill usage on. It appends this subtle text to the task prompt:
 
 ```md
 ## Using your skills
 You have optional skills available through the `skill` tool. When you start a task, briefly consider whether one of them fits — and if it does, use it.
 ```
 
-Because `instructions` is recorded on the result (`custom_instructions=True`), "plugin + nudge" is a clean, attributable experiment arm — keep the nudge subtle so you can separate the plugin's effect from the nudge's.
+The nudge goes into the prompt rather than the `instructions` toggle on purpose: enabling custom instructions also loads the repository's own instruction files (e.g. NAV's root `CLAUDE.md` and `.github/copilot-instructions.md`), which would confound the nudge with unrelated guidance. Because the nudge is recorded on the result (`skill_nudge=True`), "plugin + nudge" is a clean, attributable experiment arm — keep the nudge subtle so you can separate the plugin's effect from the nudge's.
+
+### Selecting arms without a branch
+
+`bcbench run|evaluate copilot|claude` take `--plugin <name>` (repeatable; enables that `plugins:` entry) and `--skill-nudge`, and the Copilot evaluation pipeline exposes them as the **`Agent plugin to load`** and **`Nudge the agent to consider its skills`** parameters, so a plugin experiment needs no config edits:
+
+| Arm | Flags |
+|---|---|
+| off | _(none)_ |
+| plugin | `--plugin BCQuality` |
+| plugin + nudge | `--plugin BCQuality --skill-nudge` |
+
+### Measuring whether a plugin was used
+
+Copilot results record skill and plugin usage in `metrics.tool_usage` (exported to Kusto as `metadata.tool_usage`), taken from the CLI's tool events rather than the model's claims:
+
+- `skill:<name>` counts invocations of a skill, e.g. `skill:al-code-review`.
+- `plugin:<plugin>/<area>` counts tool calls (view, rg, shell, ...) that touched a loaded plugin's files, by the first two path segments under its root, e.g. `plugin:BCQuality/microsoft/knowledge` for BCQuality's knowledge articles. A skill invocation without such reads means the agent loaded the skill but did not consult its content.
+
+`metrics.model_calls` and `metrics.reasoning_effort` record the model(s) that actually served the session and its reasoning effort.
 
 ## Before You Start
 
@@ -118,8 +138,8 @@ This only generates a patch (no build/test) and finishes in a couple of minutes.
 
 Queue the Copilot evaluation Azure DevOps pipeline ([`.azuredevops/copilot-evaluation.yml`](.azuredevops/copilot-evaluation.yml)) on your experiment branch:
 
-- **`Test run`:** checked (default — runs 4 entries, nothing is uploaded)
-- **`Copilot model`**, **`Category`**, **AL MCP / AL LSP / BC MCP**: as needed
+- **`Test run`:** checked (default — runs 4 entries, nothing is uploaded; check **`Upload a test run's scores to Kusto anyway`** to verify the upload, tagged `test-run`)
+- **`Copilot model`**, **`Category`**, **`Agent plugin to load`**, **`Nudge the agent to consider its skills`**, **AL MCP / AL LSP / BC MCP**: as needed
 
 This catches configuration mistakes cheaply. Do not skip it.
 

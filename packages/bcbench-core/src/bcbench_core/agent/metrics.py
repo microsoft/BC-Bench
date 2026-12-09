@@ -32,3 +32,7 @@ class AgentMetrics(BaseModel):
 
     # Tool usage statistics from agent logs
     tool_usage: dict[str, int] | None = None
+
+    # Model calls per model that actually served them, and the session's reasoning effort, as observed in agent logs
+    model_calls: dict[str, int] | None = None
+    reasoning_effort: str | None = None

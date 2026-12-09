@@ -13,6 +13,16 @@ prompt:
   # - both: Agent sees both the bug description and the fixed code                       => Combined context for test generation
   test-generation-input: "both"
 
+  # Appended to every task prompt when enabled (`--skill-nudge`). Loading a plugin makes its skills
+  # available, but skills are discretionary: this subtle nudge encourages the agent to consider them.
+  # It goes into the prompt rather than custom instructions so that no arm loads the repository's own
+  # instruction files (e.g. NAV's CLAUDE.md and .github/copilot-instructions.md). See EXPERIMENT.md.
+  skill-nudge:
+    enabled: false
+    text: |
+      ## Using your skills
+      You have optional skills available through the `skill` tool. When you start a task, briefly consider whether one of them fits — and if it does, use it.
+
   bug-fix-template: |
     You are working with a Business Central (AL) code repository at {{repo_path}}.
 
@@ -88,6 +98,23 @@ prompt:
     - Write your final decision as valid JSON to `triage_result.json` in {{repo_path}}, containing exactly the Step 7 `Final_Output` object. Do not apply it through any host tool.
 
     Extensibility request:
+    {{task}}
+
+  nl2al-template: |
+    You are working with an empty Business Central (AL) extension workspace at {{repo_path}}.
+    The AL project folder is {{repo_path}}/{{project_paths}}; the symbols of the base application and platform are in its `.alpackages` folder.
+
+    Task: Implement the request described below as a Business Central AL extension.
+
+    Important constraints:
+    - Write the AL objects as `.al` files under {{repo_path}}/{{project_paths}}/src
+    {% if not al_mcp %}
+    - No AL compiler is available here: do NOT try to build, publish or run the extension, just write the code needed
+    {% endif %}
+    - Do NOT commit any changes to the repository
+    - This runs unattended: nobody can answer clarifying questions
+
+    Request:
     {{task}}
 
   code-review-template: |
@@ -177,11 +204,13 @@ plugins:
     enabled: false
     # grant_dir_access gives BCQuality's skill --add-dir access to read its own knowledge files at
     # runtime. This is a (hopefully temporary) design that may change once that content is served
-    # via skills / an MCP server instead.
-    grant_dir_access: false
+    # via skills / an MCP server instead. Without it, Copilot CLI 1.0.114 still lets the agent view the
+    # plugin's files but denies shell commands that read them (e.g. its knowledge index), so keep it on.
+    grant_dir_access: true
     source: github
     repo: "microsoft/BCQuality"
-    revision: "ad8ccde5953fd6ce072e3b59049406783066ed60"
+    # v1.11
+    revision: "39daa488c3eb2bb5ecf90df519a3768d8abe69ec"
     path: "."
 
 mcp:

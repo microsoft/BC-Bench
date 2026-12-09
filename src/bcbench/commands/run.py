@@ -18,10 +18,12 @@ from bcbench.cli_options import (
     ContainerServerUrl,
     ContainerUsername,
     CopilotModel,
+    EnabledPlugins,
     EvaluationCategoryOption,
     OutputDir,
     PRReviewEnginePath,
     RepoPath,
+    SkillNudge,
     resolve_agent_runtime,
 )
 from bcbench.config import get_config
@@ -55,6 +57,8 @@ def run_copilot(
     al_lsp: Annotated[bool, typer.Option("--al-lsp", help="Enable AL LSP server")] = False,
     bc_mcp: Annotated[bool, typer.Option("--bc-mcp", help="Enable the Business Central MCP server")] = False,
     config_path: AgentConfigPath = SHARED_CONFIG_FILE,
+    plugins: EnabledPlugins = None,
+    skill_nudge: SkillNudge = False,
 ) -> None:
     """
     Run GitHub Copilot CLI on a single entry to generate the category output.
@@ -77,7 +81,7 @@ def run_copilot(
         bc_mcp=bc_mcp,
     )
     entry = category.entry_class.load(category.dataset_path(), entry_id=entry_id)[0]
-    agent_config = AgentConfig.from_file(config_path)
+    agent_config = AgentConfig.from_file(config_path).with_experiment(plugins or (), skill_nudge)
     harness = CopilotHarness(model=model, category=category, agent_config=agent_config, plugin_root=_config.paths.plugin_root, runtime=runtime)
     context = EvaluationContext(entry=entry, repo_path=repo_path, result_dir=output_dir, agent=harness.identity(), category=category, container=runtime.container if runtime else None)
     if (definition := category.definition) is None:
@@ -106,6 +110,8 @@ def run_claude(
     al_lsp: Annotated[bool, typer.Option("--al-lsp", help="Enable AL LSP server")] = False,
     bc_mcp: Annotated[bool, typer.Option("--bc-mcp", help="Enable the Business Central MCP server")] = False,
     config_path: AgentConfigPath = SHARED_CONFIG_FILE,
+    plugins: EnabledPlugins = None,
+    skill_nudge: SkillNudge = False,
 ) -> None:
     """
     Run Claude Code on a single entry to generate the category output.
@@ -128,7 +134,7 @@ def run_claude(
         bc_mcp=bc_mcp,
     )
     entry = category.entry_class.load(category.dataset_path(), entry_id=entry_id)[0]
-    agent_config = AgentConfig.from_file(config_path)
+    agent_config = AgentConfig.from_file(config_path).with_experiment(plugins or (), skill_nudge)
     harness = ClaudeHarness(model=model, category=category, agent_config=agent_config, plugin_root=_config.paths.plugin_root, runtime=runtime)
     context = EvaluationContext(entry=entry, repo_path=repo_path, result_dir=output_dir, agent=harness.identity(), category=category, container=runtime.container if runtime else None)
     if (definition := category.definition) is None:

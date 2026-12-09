@@ -5,7 +5,7 @@ from bcbench.agent.shared import build_prompt
 from bcbench.dataset.codereview import CodeReviewEntry
 from bcbench.paths import SHARED_CONFIG_FILE
 from bcbench.types import AgentConfig, EvaluationCategory
-from tests.conftest import create_dataset_entry, create_ext_advisor_entry, create_problem_statement_dir
+from tests.conftest import create_dataset_entry, create_ext_advisor_entry, create_nl2al_entry, create_problem_statement_dir
 
 
 def test_build_prompt_without_project_paths(tmp_path: Path):
@@ -174,3 +174,23 @@ def test_build_prompt_ext_advisor_delegates_to_custom_agent(tmp_path: Path):
     assert "Extensibility scenario:" in prompt
     assert "Codeunit 5880" in prompt
     assert len(prompt.splitlines()) < 15
+
+
+def test_build_prompt_nl2al_targets_project_src_folder(tmp_path: Path):
+    config = AgentConfig.from_file(SHARED_CONFIG_FILE)
+    entry = create_nl2al_entry()
+
+    prompt = build_prompt(entry, tmp_path, config, EvaluationCategory.NL2AL)
+
+    assert f"{tmp_path}/{entry.project_paths[0]}/src" in prompt
+    assert entry.nl_prompt in prompt
+    assert "skill" not in prompt
+
+
+def test_build_prompt_appends_skill_nudge_when_enabled(tmp_path: Path):
+    config = AgentConfig.from_file(SHARED_CONFIG_FILE).with_experiment(skill_nudge=True)
+    entry = CodeReviewEntry.model_construct(project_paths=[], patch="diff --git a/src/Foo.al b/src/Foo.al")
+
+    prompt = build_prompt(entry, tmp_path, config, EvaluationCategory.CODE_REVIEW)
+
+    assert prompt.rstrip().endswith(config.prompt.skill_nudge.text.strip())

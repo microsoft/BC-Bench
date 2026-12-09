@@ -2,6 +2,7 @@
 # Sets BC_CONTAINER_NAME, BC_SERVER_URL, BC_SERVER_INSTANCE, BC_SERVER_USERNAME, BC_COMPANY (and BC_MCP_URL) as variables,
 # and BC_SERVER_PASSWORD as a secret one: map it into the env of the steps that need it.
 # Needs PowerShell 7 (install-powershell.yml), and the job must declare `uses: repositories: [NAV]` to clone NAV entries.
+# With symbols, also downloads the entry's BC artifact into the BcContainerHelper cache, for categories that scaffold their workspace from its symbols.
 parameters:
 - name: category
   type: string
@@ -9,6 +10,9 @@ parameters:
   type: boolean
   default: false
 - name: skip_repo
+  type: boolean
+  default: false
+- name: symbols
   type: boolean
   default: false
 - name: bc_mcp
@@ -22,6 +26,7 @@ steps:
       if ($os -ne 'windows') { throw "Docker on this agent ($(Agent.Name)) does not run Windows containers (server OS: '$os'): BC containers need them." }
     displayName: Check Docker runs Windows containers
 
+- ${{ if or(not(parameters.skip_container), parameters.symbols) }}:
   # The PowerShell Gallery is blocked: DynamicsSMBPackages mirrors it.
   - task: DownloadPackage@1
     displayName: Download BcContainerHelper
@@ -71,3 +76,15 @@ steps:
         $key, $value = $_ -split '=', 2
         Write-Host "##vso[task.setvariable variable=$key]$value"
       }
+
+- ${{ if parameters.symbols }}:
+  - task: PowerShell@2
+    displayName: Download the BC artifact's symbols for $(EntryId)
+    timeoutInMinutes: 40
+    env:
+      ENTRY_ID: $(EntryId)
+    inputs:
+      pwsh: true
+      targetType: inline
+      workingDirectory: $(Build.SourcesDirectory)
+      script: ./scripts/Download-BCSymbols.ps1 -InstanceId $env:ENTRY_ID -Category "${{ parameters.category }}"

@@ -25,7 +25,7 @@ def build_prompt(entry: BaseDatasetEntry, repo_path: Path, config: AgentConfig, 
 
     task = _transform_image_paths(entry.get_task())
 
-    return _jinja.from_string(template_str).render(
+    prompt: str = _jinja.from_string(template_str).render(
         repo_path=repo_path,
         task=task,
         project_paths=", ".join(entry.project_paths),
@@ -34,3 +34,6 @@ def build_prompt(entry: BaseDatasetEntry, repo_path: Path, config: AgentConfig, 
         is_problem_statement=is_problem_statement,  # only relevant for test-generation
         al_mcp=al_mcp,  # whether AL MCP server is enabled
     )
+    if prompt_config.skill_nudge.enabled:
+        return f"{prompt.rstrip()}\n\n{prompt_config.skill_nudge.text.strip()}\n"
+    return prompt

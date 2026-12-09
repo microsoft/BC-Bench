@@ -457,7 +457,7 @@ class TestGitHubJobSummary:
         assert "test__2" in content
         assert "bug-fix" in content
         assert "- Custom Agent: N/A\n" in content
-        assert "- Plugins: None\n\n## Result Summary" in content
+        assert "- Plugins: None\n- Skill Nudge: No\n\n## Result Summary" in content
         assert "- Pass Rate: 50.0%\n\n## Detailed Results" in content
 
     def test_github_summary_shows_plugins_when_present(self, tmp_path, monkeypatch):

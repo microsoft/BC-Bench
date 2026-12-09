@@ -7,6 +7,16 @@ parameters:
   type: string
 - name: test_run
   type: boolean
+- name: upload_test_run
+  type: boolean
+  default: false
+# A config.yaml plugins: entry to enable, or 'none'
+- name: plugin
+  type: string
+  default: none
+- name: skill_nudge
+  type: boolean
+  default: false
 - name: al_mcp
   type: boolean
 - name: al_lsp
@@ -20,6 +30,10 @@ parameters:
   type: boolean
 - name: skip_repo
   type: boolean
+# Whether the category scaffolds its workspace from the BC artifact's symbols, which downloads them on the Windows pool
+- name: symbols
+  type: boolean
+  default: false
 
 jobs:
 - template: /.azuredevops/templates/list-entries-job.yml@self
@@ -36,7 +50,7 @@ jobs:
     uses:
       repositories:
       - NAV
-  ${{ if parameters.container }}:
+  ${{ if or(parameters.container, parameters.symbols) }}:
     pool:
       name: $(eval_pool_windows)
       os: windows
@@ -58,7 +72,7 @@ jobs:
       artifactName: results_$(EntryId)_failed_$(System.JobAttempt)
   steps:
   # Published even when the job fails before writing any results, and publishing a missing folder fails.
-  - ${{ if parameters.container }}:
+  - ${{ if or(parameters.container, parameters.symbols) }}:
     - powershell: New-Item -ItemType Directory -Force -Path "$(ResultsDir)" | Out-Null
       displayName: Create the results folder
   - ${{ else }}:
@@ -67,14 +81,14 @@ jobs:
 
   - template: /.azuredevops/templates/install-powershell.yml@self
     parameters:
-      os: ${{ iif(parameters.container, 'windows', 'linux') }}
+      os: ${{ iif(or(parameters.container, parameters.symbols), 'windows', 'linux') }}
 
   - template: /.azuredevops/templates/setup-python.yml@self
     parameters:
-      os: ${{ iif(parameters.container, 'windows', 'linux') }}
+      os: ${{ iif(or(parameters.container, parameters.symbols), 'windows', 'linux') }}
 
   # For the GitHub App token step below.
-  - ${{ if parameters.container }}:
+  - ${{ if or(parameters.container, parameters.symbols) }}:
     - template: /.azuredevops/templates/install-azure-cli.yml@self
 
   - template: /.azuredevops/templates/setup-bc.yml@self
@@ -82,6 +96,7 @@ jobs:
       category: ${{ parameters.category }}
       skip_container: ${{ not(parameters.container) }}
       skip_repo: ${{ parameters.skip_repo }}
+      symbols: ${{ parameters.symbols }}
       bc_mcp: ${{ parameters.bc_mcp }}
 
   - ${{ if or(parameters.al_mcp, parameters.al_lsp) }}:
@@ -160,14 +175,14 @@ jobs:
           --model $env:MODEL `
           --category "${{ parameters.category }}" `
           --repo-path ([IO.Path]::GetFullPath("$(RepoPath)")) `
-          --output-dir "$(ResultsDir)" ${{ iif(parameters.al_mcp, '--al-mcp', '') }} ${{ iif(parameters.al_lsp, '--al-lsp', '') }} ${{ iif(parameters.bc_mcp, '--bc-mcp', '') }}
+          --output-dir "$(ResultsDir)" ${{ iif(eq(parameters.plugin, 'none'), '', format('--plugin {0}', parameters.plugin)) }} ${{ iif(parameters.skill_nudge, '--skill-nudge', '') }} ${{ iif(parameters.al_mcp, '--al-mcp', '') }} ${{ iif(parameters.al_lsp, '--al-lsp', '') }} ${{ iif(parameters.bc_mcp, '--bc-mcp', '') }}
         exit $LASTEXITCODE
 
   - ${{ if parameters.container }}:
     - template: /.azuredevops/templates/remove-bc-container.yml@self
 
 - job: summarize
-  displayName: ${{ iif(parameters.test_run, 'Summarize (test run, not uploaded)', 'Summarize and publish') }}
+  displayName: ${{ iif(and(parameters.test_run, not(parameters.upload_test_run)), 'Summarize (test run, not uploaded)', 'Summarize and publish') }}
   dependsOn: evaluate
   timeoutInMinutes: 30
   variables:
@@ -219,13 +234,16 @@ jobs:
       onlyAddExtraIndex: false
 
   - task: AzureCLI@2
-    displayName: ${{ iif(parameters.test_run, 'Score with bc-eval (not uploaded)', 'Score with bc-eval and upload to Kusto') }}
+    displayName: ${{ iif(and(parameters.test_run, not(parameters.upload_test_run)), 'Score with bc-eval (not uploaded)', 'Score with bc-eval and upload to Kusto') }}
     env:
       EVALUATION_AGENT: GitHub Copilot CLI
       EVALUATION_MODEL: ${{ parameters.model }}
       EVALUATORS: $(bceval.evaluators)
       CORE_SCORE: $(bceval.core_score)
       JUDGE_MODEL: $(bceval.judge_model)
+      # Identifies the experiment arm in the run name and tags; each result also records it in metadata.experiment.
+      ARM: ${{ iif(eq(parameters.plugin, 'none'), 'no-plugin', parameters.plugin) }}${{ iif(parameters.skill_nudge, '+skill-nudge', '') }}
+      RUN_KIND: ${{ iif(parameters.test_run, 'test-run', 'full-run') }}
     inputs:
       azureSubscription: dynamicssmb2-Dynamics SMB-NavInfrastructure-Test
       scriptType: bash
@@ -236,11 +254,11 @@ jobs:
         uv tool install bc-eval==0.11.0 --python 3.13 --index "$PIP_INDEX_URL"
 
         branch="${BUILD_SOURCEBRANCH#refs/heads/}"
-        run_tags="${EVALUATION_AGENT},${EVALUATION_MODEL//./-},${branch//./-}"
+        run_tags="${EVALUATION_AGENT},${EVALUATION_MODEL//./-},${branch//./-},${ARM},${RUN_KIND}"
         bceval metrics calculate \
           --feature-name "BC-Bench" \
           --eval-suite-name "${{ parameters.category }}" \
-          --eval-run-name "${EVALUATION_AGENT} (${EVALUATION_MODEL}) - #$(Build.BuildId)" \
+          --eval-run-name "${EVALUATION_AGENT} (${EVALUATION_MODEL}, ${ARM}) - #$(Build.BuildId)" \
           --tags "$run_tags" \
           --source "$(Build.SourceVersion)" \
           --input-file "$(SummaryDir)/bceval_results.jsonl" \
@@ -248,4 +266,4 @@ jobs:
           --evaluators "$EVALUATORS" \
           --core-score "$CORE_SCORE" \
           --metric-definitions "$(Build.SourcesDirectory)/evaluator/metrics.py" \
-          --metrics "bc_bench_metrics" ${{ iif(parameters.test_run, '', '--storage kusto') }}
+          --metrics "bc_bench_metrics" ${{ iif(and(parameters.test_run, not(parameters.upload_test_run)), '', '--storage kusto') }}

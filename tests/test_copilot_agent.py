@@ -81,7 +81,7 @@ def test_copilot_does_not_enable_hooks_memory_or_unrestricted_urls(tmp_path: Pat
     assert mock_run.call_args.kwargs["env"]["BC_SERVER_USERNAME"] == "admin"
     assert mock_run.call_args.kwargs["env"]["BC_SERVER_PASSWORD"] == "secret"
     assert mock_run.call_args.kwargs["env"]["GITHUB_COPILOT_PROMPT_MODE_WORKSPACE_MCP"] == "true"
-    mock_parse_output.assert_called_once_with(['{"type":"result"}'], log_transcript=True)
+    mock_parse_output.assert_called_once_with(['{"type":"result"}'], log_transcript=True, plugin_dirs=())
 
 
 @pytest.mark.parametrize("lsp_enabled", [False, True])

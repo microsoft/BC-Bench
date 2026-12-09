@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
@@ -515,11 +516,17 @@ class EvaluationCategory(StrEnum):
 type TestGenerationInput = Literal["problem-statement", "gold-patch", "both"]
 
 
+class SkillNudgeConfig(ToggleConfig):
+    text: str = ""
+
+
 class PromptConfig(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     include_project_paths: StrictBool = False
     test_generation_input: TestGenerationInput = Field(default="problem-statement", alias="test-generation-input")
+    # Appended to every task prompt when enabled, to encourage discretionary skill use (see EXPERIMENT.md)
+    skill_nudge: SkillNudgeConfig = Field(default_factory=SkillNudgeConfig, alias="skill-nudge")
     templates: dict[EvaluationCategory, str] = Field(default_factory=dict)
 
     @model_validator(mode="before")
@@ -594,6 +601,22 @@ class AgentConfig(BaseModel):
     @classmethod
     def from_file(cls, path: Path) -> AgentConfig:
         return cls.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))
+
+    def with_experiment(self, plugins: Sequence[str] = (), skill_nudge: bool = False) -> AgentConfig:
+        """Enable configured plugins by name and the skill nudge, so experiment arms need no config edits.
+
+        Raises:
+            ValueError: If a named plugin has no `plugins:` entry, or the skill nudge has no text.
+        """
+        configured = {entry.get("name") for entry in self.plugins}
+        if missing := sorted(set(plugins) - configured):
+            raise ValueError(f"Plugin(s) not configured in `plugins:`: {', '.join(missing)}")
+        if skill_nudge and not self.prompt.skill_nudge.text.strip():
+            raise ValueError("The skill nudge has no `prompt.skill-nudge.text`")
+
+        enabled_plugins = tuple({**entry, "enabled": True} if entry.get("name") in plugins else entry for entry in self.plugins)
+        nudge = self.prompt.skill_nudge.model_copy(update={"enabled": self.prompt.skill_nudge.enabled or skill_nudge})
+        return self.model_copy(update={"plugins": enabled_plugins, "prompt": self.prompt.model_copy(update={"skill_nudge": nudge})})
 
 
 @dataclass(frozen=True)

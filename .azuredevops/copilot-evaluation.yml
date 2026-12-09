@@ -1,6 +1,6 @@
 # Evaluates GitHub Copilot CLI on one BC-Bench category: one entry per parallel job, then one job summarizes the run,
 # scores it with bc-eval (uploading full runs to Kusto) and publishes its evaluation_summary.json for the leaderboard.
-# Categories that need a BC container run on the Windows pool, the others on the Linux pool.
+# Categories that need a BC container or the BC artifact's symbols run on the Windows pool, the others on the Linux pool.
 # For repeated runs of the same configuration, queue the pipeline several times.
 trigger: none
 pr: none
@@ -14,6 +14,7 @@ parameters:
   - bug-fix
   - test-generation
   - code-review
+  - nl2al
   - data-query
   - extensibility-request-advisor
   - extensibility-request-implement
@@ -24,13 +25,32 @@ parameters:
   default: gpt-6.2-sol
   values:
   - gpt-6.2-sol
+  - gpt-5.6-luna
   - claude-opus-5.5
   - claude-sonnet-5.5
+  - claude-sonnet-5
   - mai-code-2
+  - mai-code-2-flash
 - name: test_run
   displayName: Test run (a few random entries; scores are not uploaded)
   type: boolean
   default: true
+- name: upload_test_run
+  displayName: Upload a test run's scores to Kusto anyway (tagged test-run), to check the upload
+  type: boolean
+  default: false
+# Experiment arms without private branches: the plugin must have an entry in src/bcbench/agent/shared/config.yaml.
+- name: plugin
+  displayName: Agent plugin to load
+  type: string
+  default: none
+  values:
+  - none
+  - BCQuality
+- name: skill_nudge
+  displayName: Nudge the agent to consider its skills (prompt.skill-nudge)
+  type: boolean
+  default: false
 - name: al_mcp
   displayName: Enable AL MCP server
   type: boolean
@@ -80,17 +100,22 @@ extends:
   parameters:
     stages:
     - stage: evaluate
-      displayName: Copilot ${{ parameters.model }} on ${{ parameters.category }}${{ iif(parameters.test_run, ' (test run)', '') }}
+      displayName: Copilot ${{ parameters.model }} on ${{ parameters.category }}${{ iif(eq(parameters.plugin, 'none'), '', format(' with {0}', parameters.plugin)) }}${{ iif(parameters.skill_nudge, ' + skill nudge', '') }}${{ iif(parameters.test_run, ' (test run)', '') }}
       jobs:
       - template: /.azuredevops/templates/copilot-evaluation-jobs.yml@self
         parameters:
           category: ${{ parameters.category }}
           model: ${{ parameters.model }}
           test_run: ${{ parameters.test_run }}
+          upload_test_run: ${{ parameters.upload_test_run }}
+          plugin: ${{ parameters.plugin }}
+          skill_nudge: ${{ parameters.skill_nudge }}
           al_mcp: ${{ parameters.al_mcp }}
           al_lsp: ${{ parameters.al_lsp }}
           bc_mcp: ${{ parameters.bc_mcp }}
           max_parallel: 32
           # Must match EvaluationCategory.requires_container and requires_repo.
           container: ${{ in(parameters.category, 'bug-fix', 'test-generation', 'data-query') }}
-          skip_repo: ${{ in(parameters.category, 'data-query') }}
+          skip_repo: ${{ in(parameters.category, 'data-query', 'nl2al') }}
+          # Categories that scaffold their workspace from the BC artifact's symbols (NL2ALPipeline); downloading them needs the Windows pool.
+          symbols: ${{ in(parameters.category, 'nl2al') }}

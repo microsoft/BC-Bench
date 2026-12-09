@@ -47,3 +47,35 @@ def test_malformed_config_is_rejected(data):
 def test_reserved_mcp_server_requires_its_type(server, expected_type):
     with pytest.raises(ValidationError, match=f"must be of type '{expected_type}'"):
         AgentConfig.model_validate({"mcp": {"servers": [server]}})
+
+
+def test_with_experiment_enables_named_plugins_and_skill_nudge():
+    config = AgentConfig.model_validate(
+        {
+            "prompt": {"skill-nudge": {"text": "Consider your skills."}},
+            "plugins": [{"name": "a", "source": "local", "path": "/a"}, {"name": "b", "source": "local", "path": "/b"}],
+        }
+    )
+
+    experiment = config.with_experiment(["b"], skill_nudge=True)
+
+    assert [entry.get("enabled", False) for entry in experiment.plugins] == [False, True]
+    assert experiment.prompt.skill_nudge.enabled
+    assert not config.prompt.skill_nudge.enabled
+
+
+def test_with_experiment_rejects_unknown_plugin():
+    with pytest.raises(ValueError, match="missing"):
+        AgentConfig.model_validate({}).with_experiment(["missing"])
+
+
+def test_with_experiment_rejects_skill_nudge_without_text():
+    with pytest.raises(ValueError, match="skill nudge"):
+        AgentConfig.model_validate({}).with_experiment(skill_nudge=True)
+
+
+def test_shipped_config_selects_bcquality_with_skill_nudge():
+    experiment = AgentConfig.from_file(SHARED_CONFIG_FILE).with_experiment(["BCQuality"], skill_nudge=True)
+
+    assert [entry["name"] for entry in experiment.plugins if entry.get("enabled")] == ["BCQuality"]
+    assert "skill" in experiment.prompt.skill_nudge.text

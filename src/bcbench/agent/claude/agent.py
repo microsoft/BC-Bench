@@ -89,6 +89,7 @@ class ClaudeHarness(AgentHarness[BaseDatasetEntry, HarnessName]):
             skills_enabled=skills_enabled,
             custom_agent=custom_agent,
             plugins=[plugin.record for plugin, _ in plugins] or None,
+            skill_nudge=agent_config.prompt.skill_nudge.enabled,
         )
 
         logger.info(f"Executing Claude Code in directory: {repo_path}")

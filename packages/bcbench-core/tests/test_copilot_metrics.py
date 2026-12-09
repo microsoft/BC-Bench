@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 
 import pytest
 
@@ -157,6 +158,61 @@ def test_parse_output_tool_usage_none_when_no_tools():
 
     assert metrics is not None
     assert metrics.tool_usage is None
+
+
+def test_parse_output_sublabels_skills():
+    metrics, _ = parse_output(
+        [
+            _json_line({"type": "model.call_start", "data": {"turnId": "0"}}),
+            _json_line({"type": "tool.execution_start", "data": {"toolName": "skill", "arguments": {"skill": "al-knowledge"}}}),
+        ]
+    )
+
+    assert metrics is not None
+    assert metrics.tool_usage == {"skill:al-knowledge": 1}
+
+
+def test_parse_output_counts_plugin_file_access_by_area(tmp_path: Path):
+    plugin_dir = tmp_path / "BCQuality"
+    windows_root = str(plugin_dir).replace("/", "\\")
+    output_lines = [
+        _json_line({"type": "model.call_start", "data": {"turnId": "0"}}),
+        _json_line({"type": "tool.execution_start", "data": {"toolName": "view", "arguments": {"path": f"{plugin_dir}/skills/entry.md"}}}),
+        _json_line({"type": "tool.execution_start", "data": {"toolName": "view", "arguments": {"path": f"{windows_root}\\microsoft\\knowledge\\performance\\a.md"}}}),
+        _json_line({"type": "tool.execution_start", "data": {"toolName": "rg", "arguments": {"pattern": "x", "paths": [str(plugin_dir)]}}}),
+        _json_line({"type": "tool.execution_start", "data": {"toolName": "powershell", "arguments": {"command": f"& '{plugin_dir}/tools/Build-KnowledgeIndex.ps1' -Path '{plugin_dir}/microsoft'"}}}),
+        _json_line({"type": "tool.execution_start", "data": {"toolName": "view", "arguments": {"path": f"{plugin_dir}-other/skills/entry.md"}}}),
+    ]
+
+    metrics, _ = parse_output(output_lines, plugin_dirs=(plugin_dir,))
+
+    assert metrics is not None
+    assert metrics.tool_usage == {
+        "view": 3,
+        "rg": 1,
+        "powershell": 1,
+        "plugin:BCQuality/skills/entry.md": 1,
+        "plugin:BCQuality/microsoft/knowledge": 1,
+        "plugin:BCQuality": 1,
+        "plugin:BCQuality/tools/Build-KnowledgeIndex.ps1": 1,
+        "plugin:BCQuality/microsoft": 1,
+    }
+
+
+def test_parse_output_records_observed_model_settings():
+    metrics, _ = parse_output(
+        [
+            _json_line({"type": "session.start", "data": {"selectedModel": "gpt-5.6-luna", "reasoningEffort": "medium"}}),
+            _json_line({"type": "model.call_start", "data": {"turnId": "0", "model": "gpt-5.6-luna"}}),
+            _json_line({"type": "model.call_start", "data": {"turnId": "1", "model": "gpt-5.6-luna"}}),
+            _json_line({"type": "model.call_start", "data": {"turnId": "2", "model": "claude-haiku-4.5"}}),
+        ]
+    )
+
+    assert metrics is not None
+    assert metrics.model_calls == {"gpt-5.6-luna": 2, "claude-haiku-4.5": 1}
+    assert metrics.reasoning_effort == "medium"
+    assert metrics.turn_count == 3
 
 
 def test_parse_output_logs_readable_transcript(caplog: pytest.LogCaptureFixture):

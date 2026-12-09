@@ -29,6 +29,10 @@ OutputDir = Annotated[Path, typer.Option(help="Directory to save evaluation resu
 
 AgentConfigPath = Annotated[Path, typer.Option("--config", help="Agent config file (prompts, instructions, skills, plugins, MCP)", exists=True, dir_okay=False, readable=True)]
 
+EnabledPlugins = Annotated[list[str] | None, typer.Option("--plugin", help="Enable the agent config's `plugins:` entry with this name (repeatable)")]
+
+SkillNudge = Annotated[bool, typer.Option("--skill-nudge", help="Append the agent config's skill nudge to the prompt")]
+
 RunId = Annotated[str, typer.Option(envvar=["GITHUB_RUN_ID", "BUILD_BUILDID"], help="Unique identifier for this evaluation run")]
 
 ContainerName = Annotated[str, typer.Option(envvar="BC_CONTAINER_NAME", help="BC container name")]
