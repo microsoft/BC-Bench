@@ -27,7 +27,7 @@ from bcbench.evaluate.review_parsing import parse_review_output
 from bcbench.results.bugfix import BugFixResult
 from bcbench.results.codereview import CodeReviewResult
 from bcbench.results.testgeneration import TestGenerationResult
-from bcbench.types import ChecklistAssertion, EvaluationCategory, EvaluationContext, HarnessName
+from bcbench.types import AnyAgentMetrics, ChecklistAssertion, EvaluationCategory, EvaluationContext, HarnessName
 
 # Valid test data that passes all BugFixEntry validation rules
 VALID_INSTANCE_ID = "microsoftInternal__NAV-123456"
@@ -217,7 +217,7 @@ def create_codereview_result(
     agent_name: HarnessName = HarnessName.COPILOT,
     output: str = '[{"file": "test.al", "line_start": 5, "body": "Good catch"}]',
     expected_comments: list[ReviewComment] | None = None,
-    metrics: AgentMetrics | None = None,
+    metrics: AnyAgentMetrics | None = None,
     domain: str | None = None,
     ignored_comments: list[ReviewComment] | None = None,
     matched_indices: tuple[tuple[int, int], ...] = (),

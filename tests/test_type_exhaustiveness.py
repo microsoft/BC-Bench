@@ -56,10 +56,11 @@ def test_every_harness_metrics_type_round_trips_through_the_union():
         assert type(restored) is metrics_type, f"{metrics_type.__name__} needs a unique `kind` and a place in AnyAgentMetrics"
 
 
-def test_pr_review_metrics_extend_generic_metrics():
-    assert issubclass(PRReviewMetrics, AgentMetrics)
-    assert PRReviewMetrics().kind == "pr-review"
-    assert "api_calls" not in AgentMetrics.model_fields
+def test_pr_review_metrics_keep_common_usage_fields():
+    metrics = PRReviewMetrics(prompt_tokens=20, completion_tokens=5, api_calls=1)
+    generic = AgentMetrics(prompt_tokens=20, completion_tokens=5)
+    assert metrics.model_dump(include={"prompt_tokens", "completion_tokens"}) == generic.model_dump(include={"prompt_tokens", "completion_tokens"})
+    assert metrics.api_calls == 1
     assert HarnessName.PR_REVIEW.metrics_contract.metrics_type is PRReviewMetrics
 
 

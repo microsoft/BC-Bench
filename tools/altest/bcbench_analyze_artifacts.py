@@ -435,7 +435,7 @@ def main() -> None:
         for f in list(run_folder.glob("*.jsonl")) + list(run_folder.glob("*.txt")):
             for rec in iter_records_from_file(f):
                 cat = get_category(rec)
-                if category_filter and (not cat or cat.strip().lower() != category_filter):
+                if category_filter and ((cat is None or cat == "") or cat.strip().lower() != category_filter):
                     continue
 
                 tid = get_test_id(rec)

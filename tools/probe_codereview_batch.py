@@ -33,9 +33,9 @@ def select_ids(only: list[str] | None, zero_only: bool, domain: str | None) -> l
             raw = json.loads(line)
             iid = raw["instance_id"]
             ed = raw["metadata"]["area"]
-            if only and iid not in only:
+            if (only is not None and bool(only)) and iid not in only:
                 continue
-            if domain and ed != domain:
+            if (domain is not None and domain != "") and ed != domain:
                 continue
             if zero_only and raw["expected_comments"]:
                 continue

@@ -50,8 +50,6 @@ class EvaluationResultSummary(BaseModel, ABC):
     agent_version: str | None = None
 
     average_duration: float
-    average_prompt_tokens: float
-    average_completion_tokens: float
     average_llm_duration: float | None = None
     # None rather than 0.0 when unavailable: only Copilot reports credits, and 0.0 would read as "free"
     average_ai_credits: float | None = None
@@ -158,6 +156,9 @@ class ExecutionBasedEvaluationResultSummary(EvaluationResultSummary):
     Fields match the original flat layout in the leaderboard JSON files.
     """
 
+    average_prompt_tokens: float
+    average_completion_tokens: float
+
     resolved: int = 0
     failed: int = 0
     build: int = 0
@@ -194,9 +195,11 @@ class ExecutionBasedEvaluationResultSummary(EvaluationResultSummary):
         )
 
 
-class JudgeBasedEvaluationResultSummary(EvaluationResultSummary):
+class JudgeBasedEvaluationResultSummary[TokenAverage: float | None = float](EvaluationResultSummary):
     """Summary for categories whose scoring involves an LLM judge, carrying the judge model of the summarized run."""
 
+    average_prompt_tokens: TokenAverage
+    average_completion_tokens: TokenAverage
     judge_model: str
 
     @classmethod

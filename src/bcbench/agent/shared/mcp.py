@@ -48,7 +48,7 @@ def _configure_bc_mcp_server(server: HttpMcpServer, gateway_base_url: str | None
     config carries only a ``http://127.0.0.1:<port>/.../mcp`` URL with no credentials -- nothing the
     agent can replay against BC's ``/api`` or scrape from the launched process command line.
     """
-    if not gateway_base_url:
+    if gateway_base_url is None or gateway_base_url == "":
         raise AgentError("BC MCP requested but the local MCP gateway URL is unavailable.")
 
     server.url = gateway_base_url.rstrip("/") + "/mcp"

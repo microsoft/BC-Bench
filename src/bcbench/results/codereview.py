@@ -267,7 +267,7 @@ class CodeReviewResult(JudgeScoredEvaluationResult):
         }
 
 
-class CodeReviewResultSummary(JudgeBasedEvaluationResultSummary):
+class CodeReviewResultSummary(JudgeBasedEvaluationResultSummary[float | None]):
     """
     Summary for the code-review category.
 
@@ -276,8 +276,8 @@ class CodeReviewResultSummary(JudgeBasedEvaluationResultSummary):
     """
 
     # None means usage was unavailable, not zero.
-    average_prompt_tokens: float | None = None  # ty: ignore[incompatible-attribute-override]
-    average_completion_tokens: float | None = None  # ty: ignore[incompatible-attribute-override]
+    average_prompt_tokens: float | None = None
+    average_completion_tokens: float | None = None
 
     generated_comment_count: int = Field(default=0, ge=0)
     expected_comment_count: int = Field(default=0, ge=0)

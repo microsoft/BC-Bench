@@ -72,7 +72,7 @@ def parse_output(output_lines: Sequence[str], log_transcript: bool = False) -> t
                 turn_count += 1
             case "tool.execution_start":
                 data = event.get("data")
-                if isinstance(data, dict) and (label := _tool_label(data)):
+                if isinstance(data, dict) and ((label := _tool_label(data)) is not None and label != ""):
                     tool_usage[label] += 1
                     if log_transcript:
                         logger.info("Copilot tool: %s", label)

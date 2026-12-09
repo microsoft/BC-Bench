@@ -5,15 +5,13 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict
 
 
-class AgentMetrics(BaseModel):
+class BaseAgentMetrics(BaseModel):
     """Metrics collected during agent execution.
 
     Separates runtime execution data from experiment configuration.
     """
 
     model_config = ConfigDict(frozen=True)
-
-    kind: Literal["generic"] = "generic"
 
     # Total execution time in seconds
     execution_time: float | None = None
@@ -32,3 +30,7 @@ class AgentMetrics(BaseModel):
 
     # Tool usage statistics from agent logs
     tool_usage: dict[str, int] | None = None
+
+
+class AgentMetrics(BaseAgentMetrics):
+    kind: Literal["generic"] = "generic"

@@ -80,7 +80,7 @@ def enumerate_inventory(bcquality_root: Path) -> set[ArticleId]:
 def resolve_bcquality_root(explicit: Path | str | None = None) -> Path | None:
     """Resolve a BCQuality checkout root from an explicit value or `BCQUALITY_ROOT`."""
     candidate = explicit if explicit is not None else os.environ.get(_BCQUALITY_ROOT_ENV)
-    if not candidate:
+    if candidate is None or candidate == "":
         return None
     return Path(candidate).expanduser()
 

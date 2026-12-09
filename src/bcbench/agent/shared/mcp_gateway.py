@@ -65,7 +65,7 @@ def _header_safe(key: str, value: str) -> bool:
 
 
 def _jsonrpc_method_and_id(body: bytes | None) -> tuple[str | None, object]:
-    if not body:
+    if body is None or body == b"":
         return None, None
     try:
         obj = json.loads(body)
@@ -109,7 +109,7 @@ def _read_jsonrpc(response, deadline: float) -> dict[str, Any]:  # noqa: ANN001 
 class BcMcpGateway:
     def __init__(self, upstream_url: str, username: str, password: str, company: str | None) -> None:
         split = urlsplit(upstream_url)
-        if not split.hostname:
+        if split.hostname is None or split.hostname == "":
             raise AgentError(f"BC MCP upstream URL is malformed: {upstream_url!r}")
 
         self._origin_host: str = split.hostname
@@ -122,7 +122,7 @@ class BcMcpGateway:
             "Authorization": f"Basic {base64.b64encode(f'{username}:{password}'.encode()).decode()}",
             "ConfigurationName": _CONFIGURATION_NAME,
         }
-        if company:
+        if company is not None and company != "":
             injected["Company"] = company
         self._injected_headers: dict[str, str] = injected
 
@@ -178,7 +178,7 @@ class BcMcpGateway:
             if params is not None:
                 payload["params"] = params
             headers = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream", **extra_headers}
-            if session_id:
+            if session_id is not None and session_id != "":
                 headers["Mcp-Session-Id"] = session_id
             connection.request("POST", self._mcp_path, body=json.dumps(payload).encode(), headers=headers)
             response = connection.getresponse()
@@ -197,7 +197,7 @@ class BcMcpGateway:
             {"protocolVersion": "2024-11-05", "capabilities": {}, "clientInfo": {"name": "bcbench-probe", "version": "1.0"}},
             request_id=1,
         )
-        if session_id:
+        if session_id is not None and session_id != "":
             self._rpc(self._origin_host, self._origin_port, self._injected_headers, "notifications/initialized", None, session_id=session_id)
         _, listed = self._rpc(self._origin_host, self._origin_port, self._injected_headers, "tools/list", {}, request_id=2, session_id=session_id)
         result = listed.get("result")
@@ -253,7 +253,7 @@ def _build_handler(gateway: BcMcpGateway) -> type[BaseHTTPRequestHandler]:
                 return
 
             length = self.headers.get("Content-Length")
-            body: bytes | None = self.rfile.read(int(length)) if length else None
+            body: bytes | None = self.rfile.read(int(length)) if (length is not None and length != "") else None
             rpc_method, rpc_id = _jsonrpc_method_and_id(body)
             self._response_started = False
 

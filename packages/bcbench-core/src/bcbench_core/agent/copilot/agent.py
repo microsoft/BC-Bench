@@ -36,7 +36,7 @@ def invoke_copilot(prompt: str, model: str, work_dir: Path, timeout: int, env: M
         A tuple containing parsed agent metrics, when available, and the final assistant response. The response is empty when none is emitted.
     """
     copilot_cmd = _find_copilot()
-    if not copilot_cmd:
+    if copilot_cmd is None or copilot_cmd == "":
         raise CopilotProcessError("Copilot CLI not found in PATH. Please ensure it is installed and available.")
 
     log_args = ("--log-level=debug", f"--log-dir={options.log_dir.resolve()}") if options.log_dir is not None else ()
@@ -50,10 +50,10 @@ def invoke_copilot(prompt: str, model: str, work_dir: Path, timeout: int, env: M
         *(() if options.custom_instructions else ("--no-custom-instructions",)),
         f"--model={model}",
         *log_args,
-        *((f"--additional-mcp-config={options.mcp_config_json}",) if options.mcp_config_json else ()),
+        *((f"--additional-mcp-config={options.mcp_config_json}",) if (options.mcp_config_json is not None and options.mcp_config_json != "") else ()),
         *(f"--plugin-dir={plugin_dir}" for plugin_dir in options.plugin_dirs),
         *(f"--add-dir={granted_dir}" for granted_dir in options.granted_dirs),
-        *((f"--agent={options.custom_agent}",) if options.custom_agent else ()),
+        *((f"--agent={options.custom_agent}",) if (options.custom_agent is not None and options.custom_agent != "") else ()),
         *options.extra_args,
         f"--prompt={prompt.replace('\r', '').replace('\n', ' ')}",
     ]

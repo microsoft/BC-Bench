@@ -79,7 +79,7 @@ def parse_stream_output(output_lines: Sequence[str], *, log_transcript: bool = F
                                     last_assistant_message = text.strip()
                                     logger.info("Claude Code: %s", last_assistant_message)
                             case "tool_use":
-                                if label := _tool_label(block):
+                                if (label := _tool_label(block)) is not None and label != "":
                                     tool_usage[label] += 1
                                     if log_transcript:
                                         logger.info("Claude Code tool: %s", label)

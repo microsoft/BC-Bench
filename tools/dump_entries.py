@@ -27,7 +27,7 @@ def main() -> None:
     with DATASET.open(encoding="utf-8") as fh:
         rows = {x["instance_id"]: x for x in (json.loads(line) for line in fh if line.strip())}
     ids = sorted(k for k in rows if k.startswith(f"synthetic__{domain}-"))
-    if nums:
+    if nums is not None and bool(nums):
         ids = [f"synthetic__{domain}-{n}" for n in nums]
     for iid in ids:
         e = rows[iid]

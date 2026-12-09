@@ -79,7 +79,7 @@ def get_pr_review_version(engine_path: Path | None) -> str:
 
 def _resolve_pwsh() -> str:
     pwsh = shutil.which("pwsh")
-    if not pwsh:
+    if pwsh is None or pwsh == "":
         raise AgentError("PowerShell (pwsh) not found in PATH. The BC-ALAgents engine requires PowerShell 7+.")
     return pwsh
 

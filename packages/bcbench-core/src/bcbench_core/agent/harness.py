@@ -7,7 +7,7 @@ from typing import Protocol
 from pydantic import BaseModel, ConfigDict, JsonValue
 
 from bcbench_core.agent.experiment import ExperimentConfiguration
-from bcbench_core.agent.metrics import AgentMetrics
+from bcbench_core.agent.metrics import BaseAgentMetrics
 
 __all__ = ["AgentHarness", "AgentIdentity", "AgentRequest", "AgentResult"]
 
@@ -42,7 +42,7 @@ class AgentRequest[T]:
 class AgentResult:
     # Final answer; None when the output is left in the workspace
     response: str | None = None
-    metrics: AgentMetrics | None = None
+    metrics: BaseAgentMetrics | None = None
     experiment: ExperimentConfiguration | None = None
     transcript: dict[str, JsonValue] | None = None
 

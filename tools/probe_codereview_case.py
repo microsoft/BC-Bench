@@ -65,9 +65,9 @@ def load_entries(only: list[str] | None = None, zero_only: bool = False, domain:
             raw = json.loads(line)
             iid = raw["instance_id"]
             ed = raw["metadata"]["area"]
-            if only and iid not in only:
+            if (only is not None and bool(only)) and iid not in only:
                 continue
-            if domain and ed != domain:
+            if (domain is not None and domain != "") and ed != domain:
                 continue
             if zero_only and raw["expected_comments"]:
                 continue
@@ -144,7 +144,7 @@ def setup_workspace(entry: Entry) -> Path:
 
 def run_copilot(repo_path: Path, model: str, log_dir: Path) -> subprocess.CompletedProcess[bytes]:
     copilot = shutil.which("copilot.exe") or shutil.which("copilot.cmd") or shutil.which("copilot")
-    if not copilot:
+    if copilot is None or copilot == "":
         raise RuntimeError("copilot CLI not in PATH")
     cmd = [
         copilot,

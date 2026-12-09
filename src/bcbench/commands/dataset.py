@@ -10,7 +10,7 @@ from bcbench_core.ci import job_matrix, write_step_outputs
 from bcbench.cli_options import EvaluationCategoryOption
 from bcbench.config import get_config
 from bcbench.dataset import BaseDatasetEntry, CodeReviewEntry, RepoGroundedEntry
-from bcbench.dataset.dataset_entry import NL2ALEntry, _BugFixTestGenBase
+from bcbench.dataset.dataset_entry import AdvisoryRepoEntry, NL2ALEntry, PatchedRepoEntry, _BugFixTestGenBase
 from bcbench.types import EvaluationCategory
 
 logger = logging.getLogger(__name__)
@@ -59,7 +59,7 @@ def list_entries(
     for entry_id in entry_ids:
         print(f"  - {entry_id}")
 
-    if step_output:
+    if step_output is not None and step_output != "":
         ci = get_config().env.ci
         write_step_outputs(ci, {step_output: job_matrix(ci, entry_ids, "EntryId")})
 
@@ -109,9 +109,9 @@ def view_entry(
     console.print("\n[bold cyan]Problem Statement with Hints:[/bold cyan]")
     console.print(Panel(entry.get_task() or "[dim]Empty[/dim]", border_style="green"))
 
-    if show_patch and isinstance(entry, RepoGroundedEntry):
+    if show_patch and isinstance(entry, (AdvisoryRepoEntry, PatchedRepoEntry)):
         console.print("\n[bold cyan]Patch:[/bold cyan]")
-        console.print(Panel(entry.patch or "[dim]Empty[/dim]", border_style="magenta"))
+        console.print(Panel(entry.patch if entry.patch is not None and entry.patch != "" else "[dim]Empty[/dim]", border_style="magenta"))
 
     # Display category-specific fields
     if isinstance(entry, _BugFixTestGenBase):
@@ -152,7 +152,7 @@ def view_entry(
             comment_table.add_column("Comment", style="white")
             for comment in entry.expected_comments:
                 lines = str(comment.line_start)
-                if comment.line_end and comment.line_end != comment.line_start:
+                if (comment.line_end is not None and comment.line_end != 0) and comment.line_end != comment.line_start:
                     lines += f"-{comment.line_end}"
                 comment_table.add_row(comment.file, lines, comment.severity_label, comment.body)
             console.print(comment_table)
@@ -180,7 +180,7 @@ def version(
     """Print an entry's environment_setup_version (the BC sandbox version)."""
     entry = category.entry_class.load(category.dataset_path(), entry_id=entry_id)[0]
     print(entry.environment_setup_version)
-    if step_output:
+    if step_output is not None and step_output != "":
         write_step_outputs(get_config().env.ci, {step_output: entry.environment_setup_version})
 
 

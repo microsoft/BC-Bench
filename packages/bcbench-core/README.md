@@ -36,7 +36,7 @@ The package is a [uv workspace](https://docs.astral.sh/uv/concepts/projects/work
 ```bash
 uv sync --locked --all-groups --all-extras
 uv run ruff check packages/bcbench-core
-uv run --locked --no-sync ty check
+uv run --no-sync ty check
 uv run pytest packages/bcbench-core
 uv build --package bcbench-core
 ```

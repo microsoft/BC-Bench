@@ -33,14 +33,9 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# `bcbench harms` only, and not installed by default: azure-ai-evaluation[redteam] pulls in ~76
-# packages (pyrit, transformers, datasets, ...) that no other command needs.
+# Optional Excel reporting for existing harms captures.
 redteam = [
-    "azure-ai-evaluation[redteam]>=1.18.2",
-    "azure-core>=1.41.0",
-    "azure-identity>=1.25.3",
     "openpyxl>=3.1.5",
-    "pyrit>=0.11.0",
 ]
 
 [project.scripts]
@@ -90,21 +85,11 @@ extend = "packages/bcbench-core/pyproject.toml"
 exclude = ["notebooks/"]
 
 [tool.ty.rules]
-# Strictest baseline for the whole workspace; relax a specific rule only with a rationale.
 all = "error"
-# Many call sites intentionally treat None and empty values alike (e.g. optional environment variables).
-truthiness-test-of-none-union = "ignore"
 
 [tool.ty.project-manager]
 # Resolve imports and enforce direct dependencies using uv's workspace metadata.
 project = "uv"
-
-[[tool.ty.overrides]]
-include = ["src/bcbench/agent/bcal/bc_eval_llm_api_bridge.py"]
-
-[tool.ty.overrides.analysis]
-# bc-eval is internal and installed separately.
-allowed-unresolved-imports = ["bc_eval.llm.llm_api"]
 
 [dependency-groups]
 analysis = [
@@ -118,6 +103,6 @@ dev = [
     "pytest-cov>=7.0",
     "ruff>=0.16.0",
     "pre-commit>=4.3.0",
-    "ty==1.0.0",
+    "ty>=1.0.0",
     "click>=8.3.0",
 ]

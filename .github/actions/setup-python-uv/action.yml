@@ -3,7 +3,7 @@ description: Install UV, setup Python, and install bcbench package
 
 inputs:
   full-install:
-    description: "Install all dependency groups (analysis) and extras (redteam) on top of the default dev group"
+    description: "Install all dependency groups and extras on top of the default dev group"
     required: false
     default: "false"
 

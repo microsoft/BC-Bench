@@ -23,16 +23,19 @@ def _status_style(status_label: str) -> tuple[str, str]:
 
 
 def create_console_summary(results: Sequence[BaseEvaluationResult], summary: EvaluationResultSummary) -> None:
+    experiment = results[0].experiment
+    servers = (experiment.mcp_servers or []) if experiment else []
+    plugins = (experiment.plugins or []) if experiment else []
     console.print("\n[bold cyan]Evaluation Results Summary[/bold cyan]")
     console.print(f"Total Processed: [bold]{len(results)}[/bold], using [bold]{results[0].agent_name}({results[0].model})[/bold]")
     console.print(f"Agent Version: [bold]{results[0].agent_version or 'Unrecorded'}[/bold]")
     console.print(f"Category: [bold]{results[0].category.value}[/bold]")
-    console.print(f"MCP Servers: [bold]{', '.join(results[0].experiment.mcp_servers) if results[0].experiment and results[0].experiment.mcp_servers else 'None'}[/bold]")
-    console.print(f"AL LSP: [bold]{'Yes' if results[0].experiment and results[0].experiment.al_lsp_enabled else 'No'}[/bold]")
-    console.print(f"Custom Instructions: [bold]{'Yes' if results[0].experiment and results[0].experiment.custom_instructions else 'No'}[/bold]")
-    console.print(f"Skills: [bold]{'Yes' if results[0].experiment and results[0].experiment.skills_enabled else 'No'}[/bold]")
-    console.print(f"Custom Agent: [bold]{results[0].experiment.custom_agent if results[0].experiment and results[0].experiment.custom_agent else 'N/A'}[/bold]")
-    console.print(f"Plugins: [bold]{', '.join(results[0].experiment.plugins) if results[0].experiment and results[0].experiment.plugins else 'None'}[/bold]")
+    console.print(f"MCP Servers: [bold]{', '.join(servers) if servers else 'None'}[/bold]")
+    console.print(f"AL LSP: [bold]{'Yes' if experiment and experiment.al_lsp_enabled else 'No'}[/bold]")
+    console.print(f"Custom Instructions: [bold]{'Yes' if experiment and experiment.custom_instructions else 'No'}[/bold]")
+    console.print(f"Skills: [bold]{'Yes' if experiment and experiment.skills_enabled else 'No'}[/bold]")
+    console.print(f"Custom Agent: [bold]{(experiment.custom_agent if experiment else None) or 'N/A'}[/bold]")
+    console.print(f"Plugins: [bold]{', '.join(plugins) if plugins else 'None'}[/bold]")
 
     metrics = summary.render_console_metrics()
     if metrics is not None:
@@ -72,7 +75,7 @@ def create_console_summary(results: Sequence[BaseEvaluationResult], summary: Eva
 
 def _get_short_error_message(error_message: str | None) -> str:
     """Extract the first line of an error message for summary display."""
-    if not error_message:
+    if error_message is None or error_message == "":
         return ""
     first_line = error_message.split("\n")[0].rstrip(":")
     return first_line.replace("|", "\\|")
@@ -91,17 +94,20 @@ def create_github_job_summary(results: Sequence[BaseEvaluationResult], summary: 
             tool_lines = [f"  - `{tool}`: {count}" for tool, count in sorted_tools]
             tool_usage_section = "## Average Tool Usage\n" + "\n".join(tool_lines)
 
+    experiment = results[0].experiment
+    servers = (experiment.mcp_servers or []) if experiment else []
+    plugins = (experiment.plugins or []) if experiment else []
     header_section: str = "\n".join(
         [
             f"Total entries processed: {len(results)}, using **{results[0].agent_name} ({results[0].model})**",
             f"- Agent Version: {results[0].agent_version or 'Unrecorded'}",
             f"- Category: `{results[0].category.value}`",
-            f"- MCP Servers used: {', '.join(results[0].experiment.mcp_servers) if results[0].experiment and results[0].experiment.mcp_servers else 'None'}",
-            f"- AL LSP: {'Yes' if results[0].experiment and results[0].experiment.al_lsp_enabled else 'No'}",
-            f"- Custom Instructions: {'Yes' if results[0].experiment and results[0].experiment.custom_instructions else 'No'}",
-            f"- Skills: {'Yes' if results[0].experiment and results[0].experiment.skills_enabled else 'No'}",
-            f"- Custom Agent: {results[0].experiment.custom_agent if results[0].experiment and results[0].experiment.custom_agent else 'N/A'}",
-            f"- Plugins: {', '.join(results[0].experiment.plugins) if results[0].experiment and results[0].experiment.plugins else 'None'}",
+            f"- MCP Servers used: {', '.join(servers) if servers else 'None'}",
+            f"- AL LSP: {'Yes' if experiment and experiment.al_lsp_enabled else 'No'}",
+            f"- Custom Instructions: {'Yes' if experiment and experiment.custom_instructions else 'No'}",
+            f"- Skills: {'Yes' if experiment and experiment.skills_enabled else 'No'}",
+            f"- Custom Agent: {(experiment.custom_agent if experiment else None) or 'N/A'}",
+            f"- Plugins: {', '.join(plugins) if plugins else 'None'}",
         ]
     )
     sections: list[str] = [header_section, *(section for section in [metrics_section, tool_usage_section] if section), "## Detailed Results\n\n"]
@@ -134,7 +140,7 @@ def create_github_job_summary(results: Sequence[BaseEvaluationResult], summary: 
 
 def _write_github_step_summary(content: str) -> None:
     config = get_config()
-    if config.env.github_step_summary:
+    if config.env.github_step_summary is not None and config.env.github_step_summary != "":
         with Path(config.env.github_step_summary).open("a", encoding="utf-8") as f:
             f.write(content)
             f.write("\n")

@@ -68,6 +68,10 @@ uv run pytest --cov --cov-report=term-missing
 uv run pre-commit run --all-files
 ```
 
+CI uses `UV_LOCKED=true` so setup fails if `uv.lock` is stale instead of silently
+changing the dependency set under test. Locally, run `uv lock` after editing
+dependencies and commit the updated lockfile.
+
 ## After Forking
 
 > Fork users only. Maintainers on `microsoft/BC-Bench` can skip this section.

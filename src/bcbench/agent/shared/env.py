@@ -16,6 +16,6 @@ def agent_subprocess_env(overrides: dict[str, str] | None = None, *, pass_bc_cre
     env = dict(os.environ)
     if not pass_bc_credentials:
         env = {k: v for k, v in env.items() if not k.startswith(_WITHHELD_ENV_PREFIXES) and k not in _WITHHELD_ENV_VARS}
-    if overrides:
+    if overrides is not None and bool(overrides):
         env.update(overrides)
     return env
