@@ -151,6 +151,7 @@ jobs:
     env:
       ENTRY_ID: $(EntryId)
       MODEL: ${{ parameters.model }}
+      BCQUALITY_REVISION: ${{ parameters.bcquality }}
       COPILOT_GITHUB_TOKEN: $(CopilotGitHubToken)
       COPILOT_GH_HOST: $(copilot_app_host)
       ${{ if parameters.container }}:
@@ -160,11 +161,15 @@ jobs:
       targetType: inline
       workingDirectory: $(Build.SourcesDirectory)
       script: |
+        $bcqualityArgs = @()
+        if ($env:BCQUALITY_REVISION) {
+          $bcqualityArgs = @("--bcquality=$env:BCQUALITY_REVISION")
+        }
         uv run bcbench evaluate copilot $env:ENTRY_ID `
           --model $env:MODEL `
           --category "${{ parameters.category }}" `
           --repo-path ([IO.Path]::GetFullPath("$(RepoPath)")) `
-          --output-dir "$(ResultsDir)" ${{ iif(eq(parameters.bcquality, ''), '', format('--bcquality {0}', parameters.bcquality)) }} ${{ iif(parameters.al_mcp, '--al-mcp', '') }} ${{ iif(parameters.al_lsp, '--al-lsp', '') }} ${{ iif(parameters.bc_mcp, '--bc-mcp', '') }}
+          --output-dir "$(ResultsDir)" @bcqualityArgs ${{ iif(parameters.al_mcp, '--al-mcp', '') }} ${{ iif(parameters.al_lsp, '--al-lsp', '') }} ${{ iif(parameters.bc_mcp, '--bc-mcp', '') }}
         exit $LASTEXITCODE
 
   - ${{ if parameters.container }}:
