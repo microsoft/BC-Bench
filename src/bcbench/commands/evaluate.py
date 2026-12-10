@@ -11,6 +11,7 @@ from bcbench_core.filesystem import prepare_run_dir
 from bcbench.agent import BCalBackendConfig, BCalHarness, ClaudeHarness, CopilotHarness, PRReviewHarness
 from bcbench.cli_options import (
     AgentConfigPath,
+    BCQualityOption,
     ClaudeCodeModel,
     ContainerCompany,
     ContainerMcpUrl,
@@ -25,6 +26,7 @@ from bcbench.cli_options import (
     PRReviewEnginePath,
     RepoPath,
     RunId,
+    load_agent_config,
     resolve_evaluation_runtime,
 )
 from bcbench.config import get_config
@@ -61,6 +63,7 @@ def evaluate_copilot(
     al_mcp: Annotated[bool, typer.Option("--al-mcp", help="Enable AL MCP server")] = False,
     al_lsp: Annotated[bool, typer.Option("--al-lsp", help="Enable AL LSP server")] = False,
     bc_mcp: Annotated[bool, typer.Option("--bc-mcp", help="Enable the Business Central MCP server")] = False,
+    bcquality: BCQualityOption = None,
     config_path: AgentConfigPath = SHARED_CONFIG_FILE,
 ) -> None:
     """
@@ -82,7 +85,7 @@ def evaluate_copilot(
         bc_mcp=bc_mcp,
     )
     entry = category.entry_class.load(category.dataset_path(), entry_id=entry_id)[0]
-    agent_config = AgentConfig.from_file(config_path)
+    agent_config = load_agent_config(config_path, bcquality=bcquality)
     harness = CopilotHarness(model=model, category=category, agent_config=agent_config, plugin_root=_config.paths.plugin_root, runtime=runtime)
     run_dir = prepare_run_dir(output_dir, run_id)
 

@@ -12,12 +12,7 @@ parameters:
   default: bug-fix
   values:
   - bug-fix
-  - test-generation
   - code-review
-  - data-query
-  - extensibility-request-advisor
-  - extensibility-request-implement
-  - extensibility-request-triage
 - name: model
   displayName: Copilot model
   type: string
@@ -31,6 +26,14 @@ parameters:
   displayName: Test run (a few random entries; scores are not uploaded)
   type: boolean
   default: true
+- name: bcquality
+  displayName: Load the BCQuality plugin (https://github.com/microsoft/BCQuality)
+  type: boolean
+  default: false
+- name: bcquality_revision
+  displayName: BCQuality commit SHA, when loaded ('pinned' uses the one in src/bcbench/agent/shared/config.yaml)
+  type: string
+  default: pinned
 - name: al_mcp
   displayName: Enable AL MCP server
   type: boolean
@@ -80,13 +83,14 @@ extends:
   parameters:
     stages:
     - stage: evaluate
-      displayName: Copilot ${{ parameters.model }} on ${{ parameters.category }}${{ iif(parameters.test_run, ' (test run)', '') }}
+      displayName: Copilot ${{ parameters.model }} on ${{ parameters.category }}${{ iif(parameters.bcquality, ' with BCQuality', '') }}${{ iif(parameters.test_run, ' (test run)', '') }}
       jobs:
       - template: /.azuredevops/templates/copilot-evaluation-jobs.yml@self
         parameters:
           category: ${{ parameters.category }}
           model: ${{ parameters.model }}
           test_run: ${{ parameters.test_run }}
+          bcquality: ${{ iif(parameters.bcquality, parameters.bcquality_revision, '') }}
           al_mcp: ${{ parameters.al_mcp }}
           al_lsp: ${{ parameters.al_lsp }}
           bc_mcp: ${{ parameters.bc_mcp }}

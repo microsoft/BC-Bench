@@ -7,6 +7,10 @@ parameters:
   type: string
 - name: test_run
   type: boolean
+# The BCQuality plugin to load as `--bcquality`: '' (none), 'pinned' or a commit SHA
+- name: bcquality
+  type: string
+  default: ''
 - name: al_mcp
   type: boolean
 - name: al_lsp
@@ -160,7 +164,7 @@ jobs:
           --model $env:MODEL `
           --category "${{ parameters.category }}" `
           --repo-path ([IO.Path]::GetFullPath("$(RepoPath)")) `
-          --output-dir "$(ResultsDir)" ${{ iif(parameters.al_mcp, '--al-mcp', '') }} ${{ iif(parameters.al_lsp, '--al-lsp', '') }} ${{ iif(parameters.bc_mcp, '--bc-mcp', '') }}
+          --output-dir "$(ResultsDir)" ${{ iif(eq(parameters.bcquality, ''), '', format('--bcquality {0}', parameters.bcquality)) }} ${{ iif(parameters.al_mcp, '--al-mcp', '') }} ${{ iif(parameters.al_lsp, '--al-lsp', '') }} ${{ iif(parameters.bc_mcp, '--bc-mcp', '') }}
         exit $LASTEXITCODE
 
   - ${{ if parameters.container }}:
@@ -233,7 +237,7 @@ jobs:
       workingDirectory: $(Build.SourcesDirectory)
       inlineScript: |
         set -euo pipefail
-        uv tool install bc-eval==0.11.0 --python 3.13 --index "$PIP_INDEX_URL"
+        uv tool install bc-eval==0.12.0 --python 3.13 --index "$PIP_INDEX_URL"
 
         branch="${BUILD_SOURCEBRANCH#refs/heads/}"
         run_tags="${EVALUATION_AGENT},${EVALUATION_MODEL//./-},${branch//./-}"

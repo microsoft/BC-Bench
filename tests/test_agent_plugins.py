@@ -5,9 +5,11 @@ from typing import Any
 from unittest.mock import patch
 
 import pytest
+import typer
 from bcbench_core.exceptions import AgentError
 
 from bcbench.agent.shared.plugin import PLUGIN_MANIFEST, resolve_config_plugins
+from bcbench.cli_options import load_agent_config
 from bcbench.paths import AGENT_SHARE_DIR, SHARED_CONFIG_FILE
 from bcbench.types import AgentConfig, PluginConfig
 
@@ -219,3 +221,27 @@ class TestShippedConfig:
         example = AGENT_SHARE_DIR / "plugins" / "bcbench-example"
 
         assert (example / _MANIFEST).is_file()
+
+
+class TestBCQualityOption:
+    """BCQuality is loaded by `--bcquality pinned|<sha>`, not by a config toggle."""
+
+    def test_is_not_loaded_without_the_option(self, plugin_root):
+        with patch("bcbench.agent.shared.plugin.clone_repo_at_revision") as clone:
+            assert resolve_config_plugins(load_agent_config(SHARED_CONFIG_FILE, bcquality=None), plugin_root, allow_copilot_manifest=True) == []
+        clone.assert_not_called()
+
+    @pytest.mark.parametrize("bcquality", ["pinned", "b" * 40])
+    def test_option_loads_it_at_the_requested_revision(self, plugin_root, bcquality):
+        pinned = next(entry["revision"] for entry in _shipped_config().plugins if entry["name"] == "BCQuality")
+        expected = pinned if bcquality == "pinned" else bcquality
+
+        with patch("bcbench.agent.shared.plugin.clone_repo_at_revision", side_effect=lambda repo, rev, destination: _make_plugin(destination)) as clone:
+            resolved = resolve_config_plugins(load_agent_config(SHARED_CONFIG_FILE, bcquality=bcquality), plugin_root, allow_copilot_manifest=True)
+
+        clone.assert_called_once_with("microsoft/BCQuality", expected, plugin_root / "BCQuality")
+        assert [(plugin.record, plugin.grant_dir_access) for plugin, _ in resolved] == [(f"BCQuality@{expected}", True)]
+
+    def test_rejects_a_revision_that_is_not_a_commit_sha(self):
+        with pytest.raises(typer.BadParameter, match="pattern"):
+            load_agent_config(SHARED_CONFIG_FILE, bcquality="main")

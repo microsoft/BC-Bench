@@ -173,12 +173,13 @@ plugins:
     repo: "obra/superpowers"
     revision: "d884ae04edebef577e82ff7c4e143debd0bbec99"
     path: "."
+  # Loaded via the `--bcquality pinned|<sha>` CLI option (Copilot only), at this revision for 'pinned'
   - name: "BCQuality"
-    enabled: false
     # grant_dir_access gives BCQuality's skill --add-dir access to read its own knowledge files at
     # runtime. This is a (hopefully temporary) design that may change once that content is served
-    # via skills / an MCP server instead.
-    grant_dir_access: false
+    # via skills / an MCP server instead. Without it, Copilot CLI 1.0.114 lets the agent view the
+    # plugin's files but denies shell commands that read them (e.g. its knowledge index).
+    grant_dir_access: true
     source: github
     repo: "microsoft/BCQuality"
     revision: "ad8ccde5953fd6ce072e3b59049406783066ed60"

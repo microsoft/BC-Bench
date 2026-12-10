@@ -1,4 +1,4 @@
-"""Git repository operations; requires git 2.49+ and an authenticated GitHub CLI (`gh`)."""
+"""Git repository operations; requires git, and prefers git 2.49+ with an authenticated GitHub CLI (`gh`) for cloning."""
 
 import logging
 import subprocess
@@ -205,34 +205,52 @@ def stage_and_get_diff(repo_path: Path, include: tuple[str, ...], exclude: tuple
 
 
 def clone_repo_at_revision(repo: str, revision: str, destination: Path) -> None:
-    """Shallow-clone `repo` at a specific `revision` into `destination`.
+    """Shallow-clone the GitHub repository `repo` at a specific `revision` into `destination`.
 
-    Uses `gh repo clone`, so the GitHub CLI resolves the URL and handles authentication,
-    while `git clone --revision` checks the revision out directly.
+    Uses `gh repo clone` (with `git clone --revision`, git 2.49+), so the GitHub CLI resolves the URL and handles authentication.
+    When `gh` is missing or fails (e.g. unauthenticated, or an older git), falls back to fetching over HTTPS with plain git,
+    which needs no token for public repositories.
 
     Args:
         repo: A GitHub `owner/repo` slug.
         revision: A commit SHA.
         destination: Target directory, replaced if it already exists.
-
-    Note:
-        `git clone --revision` requires git 2.49+.
     """
     logger.info(f"Cloning {repo} @ {revision} into {destination}")
+    try:
+        _clone_with_gh(repo, revision, destination)
+    except (FileNotFoundError, subprocess.CalledProcessError) as e:
+        logger.warning(f"gh repo clone of {repo} failed ({getattr(e, 'stderr', None) or e}); falling back to plain git")
+        _fetch_with_git(repo, revision, destination)
+
+    logger.info(f"Cloned {repo} @ {revision}")
+
+
+def _clone_with_gh(repo: str, revision: str, destination: Path) -> None:
     if destination.exists():
         remove_tree(destination)
     destination.parent.mkdir(parents=True, exist_ok=True)
+    subprocess.run(
+        ["gh", "repo", "clone", repo, str(destination), "--", "--depth=1", f"--revision={revision}"],
+        capture_output=True,
+        encoding="utf-8",
+        text=True,
+        check=True,
+    )
 
+
+def _fetch_with_git(repo: str, revision: str, destination: Path) -> None:
+    if destination.exists():
+        remove_tree(destination)
+    destination.mkdir(parents=True)
+    steps: list[list[str]] = [
+        ["init", "--quiet"],
+        ["fetch", "--quiet", "--depth=1", f"https://github.com/{repo}.git", revision],
+        ["checkout", "--quiet", "FETCH_HEAD"],
+    ]
     try:
-        subprocess.run(
-            ["gh", "repo", "clone", repo, str(destination), "--", "--depth=1", f"--revision={revision}"],
-            capture_output=True,
-            encoding="utf-8",
-            text=True,
-            check=True,
-        )
+        for step in steps:
+            subprocess.run(["git", "-C", str(destination), *step], capture_output=True, encoding="utf-8", text=True, check=True)
     except subprocess.CalledProcessError as e:
         logger.exception(f"Cloning {repo} @ {revision} failed: {e.stderr}")
         raise
-
-    logger.info(f"Cloned {repo} @ {revision}")
