@@ -21,6 +21,10 @@ parameters:
     displayName: Maximum entries running at the same time
     type: number
     default: 20
+  - name: entry_id
+    displayName: Entry ID to diagnose (all uses normal dataset selection)
+    type: string
+    default: all
 
 variables:
   - template: /.azuredevops/templates/variables.yml@self
@@ -44,15 +48,17 @@ extends:
       - stage: validate
         displayName: Dataset validation${{ iif(parameters.test_run, ' (test run)', '') }}
         jobs:
-          - template: /.azuredevops/templates/list-entries-job.yml@self
-            parameters:
-              category: bug-fix
-              test_run: ${{ parameters.test_run }}
+          - ${{ if eq(parameters.entry_id, 'all') }}:
+            - template: /.azuredevops/templates/list-entries-job.yml@self
+              parameters:
+                category: bug-fix
+                test_run: ${{ parameters.test_run }}
 
           - job: verify
             displayName: Verify
-            dependsOn: list_entries
-            condition: and(succeeded(), ne(dependencies.list_entries.outputs['dataset.entries'], '{}'))
+            ${{ if eq(parameters.entry_id, 'all') }}:
+              dependsOn: list_entries
+              condition: and(succeeded(), ne(dependencies.list_entries.outputs['dataset.entries'], '{}'))
             timeoutInMinutes: 120
             uses:
               repositories:
@@ -61,7 +67,12 @@ extends:
               name: $(eval_pool_windows)
               os: windows
             strategy:
-              matrix: $[ dependencies.list_entries.outputs['dataset.entries'] ]
+              ${{ if eq(parameters.entry_id, 'all') }}:
+                matrix: $[ dependencies.list_entries.outputs['dataset.entries'] ]
+              ${{ else }}:
+                matrix:
+                  single_entry:
+                    EntryId: ${{ parameters.entry_id }}
               maxParallel: ${{ parameters.max_parallel }}
             steps:
               - template: /.azuredevops/templates/install-powershell.yml@self
@@ -70,17 +81,20 @@ extends:
                 parameters:
                   category: bug-fix
 
-              - pwsh: |
-                  Import-Module BcContainerHelper -DisableNameChecking
-                  $ip = Get-BcContainerIpAddress -containerName $env:BC_CONTAINER_NAME
-                  $uri = [uri]"http://${ip}:7049/BC/dev/apps"
+              - ${{ if ne(parameters.entry_id, 'all') }}:
+                - pwsh: |
+                    $ErrorActionPreference = 'Stop'
+                    Import-Module BcContainerHelper -DisableNameChecking
+                    $ip = Get-BcContainerIpAddress -containerName $env:BC_CONTAINER_NAME
+                    $uri = [uri]"http://${ip}:7049/BC/dev/apps"
 
-                  $proxy = [System.Net.Http.HttpClient]::DefaultProxy.GetProxy($uri)
-                  $bypassed = [System.Net.Http.HttpClient]::DefaultProxy.IsBypassed($uri)
-                  Write-Host "Target: $($uri.Authority)"
-                  Write-Host "Proxy bypassed: $bypassed"
-                  Write-Host "Proxy host: $($proxy.Authority)"
-                displayName: Diagnose container proxy routing
+                    $proxy = [System.Net.Http.HttpClient]::DefaultProxy.GetProxy($uri)
+                    $bypassed = [System.Net.Http.HttpClient]::DefaultProxy.IsBypassed($uri)
+                    Write-Host "Target: $($uri.Authority)"
+                    Write-Host "Proxy bypassed: $bypassed"
+                    Write-Host "Proxy host: $($proxy.Authority)"
+                    Write-Host "##vso[task.setvariable variable=BC_VALIDATION_STARTED_UTC]$([datetime]::UtcNow.ToString('o'))"
+                  displayName: Diagnose container proxy routing
 
               - task: PowerShell@2
                 displayName: Verify build and tests of $(EntryId)
@@ -93,5 +107,38 @@ extends:
                   targetType: inline
                   workingDirectory: $(Build.SourcesDirectory)
                   script: ./scripts/Verify-BuildAndTests.ps1 -InstanceId $env:ENTRY_ID -RepoPath ([IO.Path]::GetFullPath("$(RepoPath)"))
+
+              - ${{ if ne(parameters.entry_id, 'all') }}:
+                - task: PowerShell@2
+                  displayName: Collect BC publish diagnostics
+                  condition: and(failed(), ne(variables['BC_VALIDATION_STARTED_UTC'], ''))
+                  timeoutInMinutes: 10
+                  inputs:
+                    pwsh: true
+                    targetType: inline
+                    script: |
+                      $ErrorActionPreference = 'Stop'
+                      $since = [datetimeoffset]::Parse($env:BC_VALIDATION_STARTED_UTC).UtcDateTime
+                      Write-Host "Waiting six minutes for BC to finish or cancel any in-flight publish."
+                      Start-Sleep -Seconds 360
+
+                      Import-Module BcContainerHelper -DisableNameChecking
+                      Invoke-ScriptInBcContainer -containerName $env:BC_CONTAINER_NAME -scriptblock {
+                        param([datetime] $since)
+                        foreach ($log in 'Microsoft-DynamicsNAV-Server/Admin', 'Microsoft-DynamicsNAV-Server/Operational') {
+                          Write-Host "Reading $log since $($since.ToString('o')) (up to 100 events)"
+                          try {
+                            Get-WinEvent -FilterHashtable @{ LogName = $log; StartTime = $since } -MaxEvents 100 -ErrorAction Stop |
+                              Sort-Object TimeCreated |
+                              Select-Object @{Name='Utc'; Expression={$_.TimeCreated.ToUniversalTime().ToString('o')}},
+                                Id, ActivityId, LevelDisplayName, Message |
+                              Format-List | Out-String | Write-Host
+                          }
+                          catch {
+                            if ($_.FullyQualifiedErrorId -notlike 'NoMatchingEventsFound,*') { throw }
+                            Write-Host 'No matching events.'
+                          }
+                        }
+                      } -argumentList $since
 
               - template: /.azuredevops/templates/remove-bc-container.yml@self
