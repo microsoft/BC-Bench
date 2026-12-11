@@ -424,7 +424,23 @@ def test_clone_repo_at_revision_replaces_existing_destination(mock_run, tmp_path
 
 
 @patch("bcbench_core.git.subprocess.run")
-def test_clone_repo_at_revision_propagates_gh_failure(mock_run, tmp_path):
+def test_clone_repo_at_revision_falls_back_to_plain_git_without_gh(mock_run, tmp_path):
+    destination = tmp_path / "clone"
+    mock_run.side_effect = [FileNotFoundError("gh"), None, None, None]
+
+    clone_repo_at_revision("obra/superpowers", "a" * 40, destination)
+
+    # Anonymous HTTPS fetch of the SHA: no token, and no `git clone --revision` (git 2.49+)
+    git = ["git", "-C", str(destination)]
+    assert [c.args[0] for c in mock_run.call_args_list[1:]] == [
+        [*git, "init", "--quiet"],
+        [*git, "fetch", "--quiet", "--depth=1", "https://github.com/obra/superpowers.git", "a" * 40],
+        [*git, "checkout", "--quiet", "FETCH_HEAD"],
+    ]
+
+
+@patch("bcbench_core.git.subprocess.run")
+def test_clone_repo_at_revision_propagates_failure_when_git_fallback_fails_too(mock_run, tmp_path):
     mock_run.side_effect = subprocess.CalledProcessError(1, "gh", stderr="gh: Not Found (HTTP 404)")
 
     with pytest.raises(subprocess.CalledProcessError):

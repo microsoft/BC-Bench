@@ -6,7 +6,7 @@ from typing import Annotated, Literal
 import typer
 from bcbench_core.container import ContainerConfig
 
-from bcbench.types import AgentRuntimeConfig, EvaluationCategory
+from bcbench.types import AgentConfig, AgentRuntimeConfig, EvaluationCategory, PluginConfig
 
 # Type aliases for cleaner command signatures
 # Note: Defaults are provided in function signatures, not here
@@ -46,6 +46,43 @@ ContainerMcpUrl = Annotated[str | None, typer.Option(envvar="BC_MCP_URL", help="
 ContainerCompany = Annotated[str, typer.Option(envvar="BC_COMPANY", help="BC company name")]
 
 EvaluationCategoryOption = Annotated[EvaluationCategory, typer.Option(help="Category of evaluation to perform")]
+
+BCQUALITY_PLUGIN_NAME = "BCQuality"
+BCQUALITY_PINNED = "pinned"
+
+BCQualityOption = Annotated[
+    str | None,
+    typer.Option("--bcquality", metavar="pinned|SHA", help="Load the BCQuality plugin: 'pinned' for the agent config's revision, or a commit SHA"),
+]
+
+
+def load_agent_config(config_path: Path, bcquality: str | None) -> AgentConfig:
+    agent_config = AgentConfig.from_file(config_path)
+    if bcquality is None:
+        return agent_config
+    try:
+        return with_bcquality(agent_config, None if bcquality == BCQUALITY_PINNED else bcquality)
+    except ValueError as error:
+        raise typer.BadParameter(str(error), param_hint="--bcquality") from error
+
+
+def with_bcquality(agent_config: AgentConfig, revision: str | None) -> AgentConfig:
+    """Enable the BCQuality `plugins:` entry, at `revision` instead of its pinned one when given.
+
+    Raises:
+        ValueError: If there is no BCQuality entry, or `revision` is not a commit SHA.
+    """
+    if not any(entry.get("name") == BCQUALITY_PLUGIN_NAME for entry in agent_config.plugins):
+        raise ValueError(f"The agent config has no '{BCQUALITY_PLUGIN_NAME}' entry in `plugins:`")
+
+    def enable(entry: dict[str, object]) -> dict[str, object]:
+        if entry.get("name") != BCQUALITY_PLUGIN_NAME:
+            return entry
+        enabled: dict[str, object] = {**entry, "enabled": True, "revision": revision or entry.get("revision")}
+        PluginConfig.model_validate(enabled)
+        return enabled
+
+    return agent_config.model_copy(update={"plugins": tuple(map(enable, agent_config.plugins))})
 
 
 def resolve_agent_runtime(
