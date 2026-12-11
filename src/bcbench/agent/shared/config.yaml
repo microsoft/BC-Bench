@@ -182,7 +182,7 @@ plugins:
     grant_dir_access: true
     source: github
     repo: "microsoft/BCQuality"
-    revision: "ad8ccde5953fd6ce072e3b59049406783066ed60"
+    revision: "39daa488c3eb2bb5ecf90df519a3768d8abe69ec"
     path: "."
 
 mcp:
