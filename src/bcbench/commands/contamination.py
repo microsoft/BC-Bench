@@ -85,7 +85,7 @@ def _build_markdown_report(results: list[FilePathIdentificationResult]) -> str:
 
 def _write_step_summary(markdown: str) -> None:
     summary_path = os.getenv("GITHUB_STEP_SUMMARY")
-    if not summary_path:
+    if summary_path is None or summary_path == "":
         return
     with Path(summary_path).open("a", encoding="utf-8") as handle:
         handle.write(markdown + "\n")

@@ -108,7 +108,7 @@ def write_summary(output: Path, config: CaptureConfig, source: Literal["generate
                 verdict = not label if isinstance(label, bool) else None
             passed += verdict is True
             failed_scores += verdict is False
-        if status.get("error") and not error_count:
+        if bool(status.get("error")) and not error_count:
             error_count = requested - passed - failed_scores
         counts.append(
             Counts(

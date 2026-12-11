@@ -4,13 +4,13 @@ from typing import Annotated, Literal, override
 
 from pydantic import Field
 
-from bcbench.dataset.dataset_entry import RepoGroundedEntry
+from bcbench.dataset.dataset_entry import AdvisoryRepoEntry, PatchedRepoEntry
 from bcbench.types import Checklist, ChecklistAssertion
 
 __all__ = ["ExtRequestImplementEntry", "ExtRequestTriageEntry", "ManagedLabel"]
 
 
-class ExtRequestImplementEntry(RepoGroundedEntry):
+class ExtRequestImplementEntry(PatchedRepoEntry):
     """Dataset entry for the extensibility-request-implement category — implement an approved extensibility request in AL.
 
     Judge-based (no build, no tests). The agent reads the extensibility request (provided as plain
@@ -41,7 +41,7 @@ type ManagedLabel = Literal[
 ]
 
 
-class ExtRequestTriageEntry(RepoGroundedEntry):
+class ExtRequestTriageEntry(AdvisoryRepoEntry):
     """Dataset entry for the extensibility-request-triage category — triage a single extensibility request.
 
     Judge-based (no build, no tests), scored by LMChecklist like NL2AL and extensibility-request-implement.
@@ -52,9 +52,6 @@ class ExtRequestTriageEntry(RepoGroundedEntry):
     downstream by an LLM judge against `expected`, a checklist encoding the correct labels, issue state and the
     substance of the advisory comment.
     """
-
-    # Triage has no gold code diff; the expected answer lives in the `expected` checklist below.
-    patch: str | None = None
 
     title: Annotated[str, Field(min_length=1)]
     description: Annotated[str, Field(min_length=1)]

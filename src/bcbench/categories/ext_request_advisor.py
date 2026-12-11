@@ -12,7 +12,7 @@ from bcbench_core.evaluation import Category
 from pydantic import Field
 
 from bcbench.categories.definition import CategoryDefinition
-from bcbench.dataset import RepoGroundedEntry
+from bcbench.dataset.dataset_entry import AdvisoryRepoEntry
 from bcbench.operations import setup_repo_prebuild
 from bcbench.results.base import JudgeBasedEvaluationResult
 from bcbench.results.leaderboard import JudgeBasedLeaderboardAggregate
@@ -26,10 +26,8 @@ __all__ = ["ADVISOR_RESULT_FILE", "DEFINITION", "ExtRequestAdvisorCategory", "Ex
 ADVISOR_RESULT_FILE = "advisor_result.json"
 
 
-class ExtRequestAdvisorEntry(RepoGroundedEntry):
+class ExtRequestAdvisorEntry(AdvisoryRepoEntry):
     """Single-shot proxy for preparing a Business Central extensibility request."""
-
-    patch: str | None = None
 
     title: Annotated[str, Field(min_length=1)]
     description: Annotated[str, Field(min_length=1)]

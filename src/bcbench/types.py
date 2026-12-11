@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Annotated, Any, Literal, TypedDict
 import yaml
 from bcbench_core.agent.customization import CustomAgentsConfig, ToggleConfig
 from bcbench_core.agent.harness import AgentIdentity, AgentRequest
-from bcbench_core.agent.metrics import AgentMetrics
+from bcbench_core.agent.metrics import AgentMetrics, BaseAgentMetrics
 from bcbench_core.container import ContainerConfig
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StringConstraints, model_validator
 
@@ -71,7 +71,7 @@ type CommitSha = Annotated[str, StringConstraints(pattern=r"^[0-9a-fA-F]{40}$")]
 type RepoSlug = Annotated[str, StringConstraints(pattern=r"^[a-zA-Z0-9_-]+/[a-zA-Z0-9_-]+$")]
 
 
-class PRReviewMetrics(AgentMetrics):
+class PRReviewMetrics(BaseAgentMetrics):
     kind: Literal["pr-review"] = "pr-review"
 
     cached_tokens: int | None = Field(default=None, ge=0)
@@ -90,7 +90,7 @@ type AnyAgentMetrics = Annotated[AgentMetrics | PRReviewMetrics, Field(discrimin
 
 @dataclass(frozen=True)
 class AgentMetricsContract:
-    metrics_type: type[AgentMetrics]
+    metrics_type: type[BaseAgentMetrics]
     required_fields: frozenset[str]
 
     def __post_init__(self) -> None:
@@ -130,11 +130,11 @@ class PluginConfig(BaseModel):
         github_fields = {"repo": self.repo, "revision": self.revision}
         match self.source:
             case "github":
-                missing = [key for key, value in github_fields.items() if not value]
+                missing = [key for key, value in github_fields.items() if (value is None or value == "")]
                 if missing:
                     raise ValueError(f"Plugin '{self.name}': source 'github' requires {missing}")
             case "local":
-                unexpected = [key for key, value in github_fields.items() if value]
+                unexpected = [key for key, value in github_fields.items() if (value is not None and value != "")]
                 if unexpected:
                     raise ValueError(f"Plugin '{self.name}': source 'local' does not take {unexpected}")
                 if not Path(self.path).expanduser().is_absolute():
@@ -604,7 +604,7 @@ class AgentRuntimeConfig:
     bc_mcp: bool = False
 
     def __post_init__(self) -> None:
-        if self.bc_mcp and not self.container.mcp_url:
+        if self.bc_mcp and (self.container.mcp_url is None or self.container.mcp_url == ""):
             raise ValueError("An MCP URL is required when BC MCP is enabled")
 
 

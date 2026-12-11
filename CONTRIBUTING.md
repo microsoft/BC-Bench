@@ -64,9 +64,13 @@ uv run bcbench run copilot microsoft__BCApps-5633 --category bug-fix --repo-path
 # Run tests (bcbench and bcbench-core)
 uv run pytest --cov --cov-report=term-missing
 
-# Lint and format
+# Lint, format, and type-check the workspace
 uv run pre-commit run --all-files
 ```
+
+CI uses `UV_LOCKED=true` so setup fails if `uv.lock` is stale instead of silently
+changing the dependency set under test. Locally, run `uv lock` after editing
+dependencies and commit the updated lockfile.
 
 ## After Forking
 

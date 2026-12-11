@@ -44,7 +44,7 @@ class _UpstreamHandler(BaseHTTPRequestHandler):
         self.server.last_path = self.path
         self.server.last_method = self.command
         length = self.headers.get("Content-Length")
-        self.server.last_body = self.rfile.read(int(length)) if length else b""
+        self.server.last_body = self.rfile.read(int(length)) if (length is not None and length != "") else b""
 
     def do_POST(self) -> None:
         self._record()
@@ -177,7 +177,7 @@ class _McpHandler(BaseHTTPRequestHandler):
         method = req.get("method")
         if method == "initialize":
             self._json({"jsonrpc": "2.0", "id": req.get("id"), "result": {"protocolVersion": "2024-11-05", "capabilities": {"tools": {}}}}, {"Mcp-Session-Id": "sess-xyz"})
-        elif method and method.startswith("notifications/"):
+        elif bool(method) and method.startswith("notifications/"):
             self.send_response(202)
             self.send_header("Content-Length", "0")
             self.end_headers()
@@ -265,7 +265,7 @@ class _EmptyThenToolsHandler(BaseHTTPRequestHandler):
         method = req.get("method")
         if method == "initialize":
             self._json({"jsonrpc": "2.0", "id": req.get("id"), "result": {"protocolVersion": "2024-11-05", "capabilities": {"tools": {}}}}, {"Mcp-Session-Id": "s"})
-        elif method and method.startswith("notifications/"):
+        elif bool(method) and method.startswith("notifications/"):
             self.send_response(202)
             self.send_header("Content-Length", "0")
             self.end_headers()

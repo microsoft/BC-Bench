@@ -267,7 +267,7 @@ class CodeReviewResult(JudgeScoredEvaluationResult):
         }
 
 
-class CodeReviewResultSummary(JudgeBasedEvaluationResultSummary):
+class CodeReviewResultSummary(JudgeBasedEvaluationResultSummary[float | None]):
     """
     Summary for the code-review category.
 
@@ -275,6 +275,7 @@ class CodeReviewResultSummary(JudgeBasedEvaluationResultSummary):
     Macro metrics average per-task scores (each task weighted equally).
     """
 
+    # None means usage was unavailable, not zero.
     average_prompt_tokens: float | None = None
     average_completion_tokens: float | None = None
 

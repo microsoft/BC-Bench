@@ -101,7 +101,7 @@ class ColoredFormatter(logging.Formatter):
         formatted = formatter.format(record)
 
         # Apply color to each line for multiline messages
-        if color:
+        if color is not None and color != "":
             lines = formatted.split("\n")
             formatted = "\n".join(f"{color}{line}{self.RESET}" for line in lines)
 

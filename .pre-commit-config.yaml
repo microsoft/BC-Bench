@@ -31,9 +31,6 @@ repos:
     hooks:
       - id: ty
         name: ty check
-        # `uv check` enables ty's uv integration, which missing-direct-dependency requires.
-        # --all-packages selects the root project, so uv runs the ty locked by its dev group and the root
-        # [tool.ty] config applies to every workspace member.
-        entry: uv check --all-packages --locked --no-sync --preview-features check-command
+        entry: uv run --no-sync ty check
         language: system
         pass_filenames: false

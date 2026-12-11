@@ -53,7 +53,7 @@ class ClaudeHarness(AgentHarness[BaseDatasetEntry, HarnessName]):
         timeout = self.timeout if request.timeout is None else request.timeout
         model, category, agent_config, plugin_root, runtime = self.model, self.category, self.agent_config, self.plugin_root, self.runtime
         claude_cmd = shutil.which("claude")
-        if not claude_cmd:
+        if claude_cmd is None or claude_cmd == "":
             raise AgentError("Claude Code not found in PATH. Please ensure it is installed and available.")
 
         logger.info(f"Running Claude Code on: {entry.instance_id}")
@@ -108,7 +108,7 @@ class ClaudeHarness(AgentHarness[BaseDatasetEntry, HarnessName]):
                 "Bash(curl *)",
                 "Bash(wget *)",
             ]
-            if mcp_config_json:
+            if mcp_config_json is not None and mcp_config_json != "":
                 cmd_args.append(f"--mcp-config={mcp_config_json}")
             if lsp_plugin_dir is not None:
                 cmd_args.append(f"--plugin-dir={lsp_plugin_dir}")
@@ -118,7 +118,7 @@ class ClaudeHarness(AgentHarness[BaseDatasetEntry, HarnessName]):
             # BCQuality, whose skill reads its own knowledge files at runtime. Enabling a plugin must not
             # silently widen the agent's sandbox access.
             cmd_args.extend(f"--add-dir={plugin_dir}" for plugin, plugin_dir in plugins if plugin.grant_dir_access)
-            if custom_agent:
+            if custom_agent is not None and custom_agent != "":
                 cmd_args.append(f"--agent={custom_agent}")
             cmd_args.extend(
                 [

@@ -7,7 +7,7 @@ import json
 import logging
 import re
 import sys
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Generator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -82,7 +82,7 @@ def job_matrix(ci: CI | None, values: Sequence[str], variable: str) -> str:
 
 
 @contextmanager
-def log_group(ci: CI | None, title: str) -> Iterator[None]:
+def log_group(ci: CI | None, title: str) -> Generator[None]:
     """Fold the output written inside the block under `title`; outside CI, do nothing."""
     match ci:
         case GitHubActions():

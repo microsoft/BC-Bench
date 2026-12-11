@@ -68,11 +68,11 @@ class TestPluginConfigValidation:
     def test_unknown_source_rejected(self, tmp_path):
         # Values below are invalid on purpose: config.yaml is untyped, so the validator is the guard
         with pytest.raises(ValueError, match="'local' or 'github'"):
-            PluginConfig(name="x", source="marketplace", path=str(tmp_path))  # ty: ignore[invalid-argument-type]
+            PluginConfig.model_validate({"name": "x", "source": "marketplace", "path": str(tmp_path)})
 
     def test_misspelled_key_rejected(self, tmp_path):
         with pytest.raises(ValueError, match="Extra inputs are not permitted"):
-            PluginConfig(name="x", source="local", path=str(tmp_path), commit="abc")  # ty: ignore[unknown-argument]
+            PluginConfig.model_validate({"name": "x", "source": "local", "path": str(tmp_path), "commit": "abc"})
 
     def test_enabled_entry_is_validated(self, plugin_root):
         with pytest.raises(ValueError, match="requires an absolute 'path'"):

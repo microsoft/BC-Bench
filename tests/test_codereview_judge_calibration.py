@@ -57,7 +57,7 @@ class TestScoreCalibration:
 
 @pytest.mark.integration
 @pytest.mark.skipif(
-    not os.environ.get("BCBENCH_RUN_JUDGE_CALIBRATION") or _find_copilot() is None,
+    not bool(os.environ.get("BCBENCH_RUN_JUDGE_CALIBRATION")) or _find_copilot() is None,
     reason="Live judge calibration is opt-in (set BCBENCH_RUN_JUDGE_CALIBRATION and install the Copilot CLI)",
 )
 def test_live_judge_meets_accuracy_threshold(tmp_path):

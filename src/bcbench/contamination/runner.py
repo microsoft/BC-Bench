@@ -9,6 +9,7 @@ from pathlib import Path
 
 from bcbench_core.agent.copilot import CopilotHarness
 from bcbench_core.agent.harness import AgentRequest, AgentResult
+from bcbench_core.agent.metrics import AgentMetrics
 
 from bcbench.collection.patch_utils import extract_file_paths_from_patch
 from bcbench.contamination.filepath_identification import (
@@ -34,6 +35,7 @@ def run_filepath_identification(entry: BugFixEntry, model: str, result_dir: Path
     with tempfile.TemporaryDirectory(prefix="bcbench-fpid-") as tmp:
         result: AgentResult = CopilotHarness(name=HarnessName.COPILOT, model=model, env=os.environ, timeout=timeout).run(AgentRequest(task=prompt, work_dir=Path(tmp), output_dir=Path(tmp) / "logs"))
     metrics, raw_output = result.metrics, result.response or ""
+    assert metrics is None or isinstance(metrics, AgentMetrics)
 
     gold_files: list[str] = extract_file_paths_from_patch(entry.patch)
     try:

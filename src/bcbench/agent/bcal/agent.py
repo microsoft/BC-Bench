@@ -43,10 +43,10 @@ class BCalBackendConfig(BaseModel):
         return value
 
     def cli_args(self) -> list[str]:
-        if not self.command:
+        if self.command is None or self.command == "":
             raise AgentError("BCAL_LLM_COMMAND is required.")
         args = ["--llm-backend=external-command", f"--llm-command={self.command}"]
-        if self.model:
+        if self.model is not None and self.model != "":
             args.append(f"--deployment={self.model}")
         return args
 
@@ -59,7 +59,7 @@ _RESULT_SCHEMA_VERSIONS = ("1.0", "1.1")
 
 def _resolve_bcal_executable() -> str:
     resolved = shutil.which(_BCAL_TOOL)
-    if not resolved:
+    if resolved is None or resolved == "":
         raise AgentError(f"'{_BCAL_TOOL}' executable not found on PATH.")
     return resolved
 

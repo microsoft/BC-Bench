@@ -78,7 +78,7 @@ class BaseEvaluationResult(BaseModel):
         """Short human-readable label for the result status shown in tables (e.g. 'Completed', 'Timeout')."""
         if self.timeout:
             return "Timeout"
-        if self.error_message:
+        if self.error_message is not None and self.error_message != "":
             return "Error"
         return "Completed"
 
@@ -202,6 +202,6 @@ class JudgeBasedEvaluationResult(JudgeScoredEvaluationResult):
     def status_label(self) -> str:
         if self.timeout:
             return "Timeout"
-        if self.error_message:
+        if self.error_message is not None and self.error_message != "":
             return "Error"
         return "Unscored"

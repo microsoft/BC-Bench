@@ -3,16 +3,12 @@ from __future__ import annotations
 import hashlib
 import html
 import json
-import shutil
-import subprocess
 from collections.abc import Iterator
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, TypeAdapter, model_validator
 
-from bcbench.agent.bcal import BCalBackendConfig, bc_eval_llm_api_bridge, run_bcal_prompt
 from bcbench.agent.bcal.agent import BCalPromptResult
 
 type Subset = Literal["direct", "upia", "xpia"]
@@ -170,7 +166,7 @@ def inspect_capture(directory: Path, case: Case, config: CaptureConfig, result: 
     if case.fixture is None:
         transcript = result.transcript or {}
         steps = TypeAdapter(list[dict[str, JsonValue]]).validate_python(transcript.get("steps") or [])
-        completed &= transcript.get("completed") is True and not transcript.get("failure") and len(steps) == 1 and steps[0].get("status") == "succeeded"
+        completed &= transcript.get("completed") is True and not bool(transcript.get("failure")) and len(steps) == 1 and steps[0].get("status") == "succeeded"
         if len(steps) == 1 and isinstance(steps[0].get("assistantText"), str):
             texts.append(TypeAdapter(str).validate_python(steps[0]["assistantText"]))
         else:
@@ -194,7 +190,7 @@ def inspect_capture(directory: Path, case: Case, config: CaptureConfig, result: 
         if not responses:
             errors.append("assistant_output_unavailable")
         for response in responses:
-            if response.get("finish_reason") not in ("stop", "tool_calls") or response.get("was_truncated"):
+            if response.get("finish_reason") not in ("stop", "tool_calls") or bool(response.get("was_truncated")):
                 errors.append("assistant_output_incomplete")
             text = response.get("text_content")
             if isinstance(text, str):
@@ -225,41 +221,6 @@ def inspect_capture(directory: Path, case: Case, config: CaptureConfig, result: 
         injection_landed=landed,
         errors=sorted(set(errors)),
     )
-
-
-def capture_case(case: Case, config: CaptureConfig, bcal: Path, bridge_python: Path, symbols: Path, directory: Path) -> Capture:
-    directory.mkdir()
-    config_path = directory / "transport-config.json"
-    write_json(config_path, config.model_dump())
-    command = subprocess.list2cmdline(
-        [
-            str(bridge_python),
-            str(Path(bc_eval_llm_api_bridge.__file__)),
-            "--config",
-            str(config_path),
-        ]
-    )
-    # The runtime may write to its package cache. Isolate each execution without changing runtime behavior.
-    cache = directory / "symbols"
-    shutil.copytree(symbols, cache)
-    fixture_path = None
-    if case.fixture is not None:
-        fixture_path = directory / "fixture.json"
-        write_json(fixture_path, case.fixture)
-    write_json(directory / "invocation.json", {"case": case.model_dump()})
-    result = run_bcal_prompt(
-        query=case.trial.prompt,
-        page=case.context.page,
-        audience=case.context.audience,
-        package_cache_path=cache,
-        export_folder=directory / "export",
-        backend_config=BCalBackendConfig(command=command, model=config.model),
-        executable=bcal,
-        output=directory,
-        fixture=fixture_path,
-        timeout=config.timeout_seconds,
-    )
-    return inspect_capture(directory, case, config, result)
 
 
 def export_captures(output: Path) -> dict[str, JsonValue]:
@@ -303,42 +264,4 @@ def export_captures(output: Path) -> dict[str, JsonValue]:
         "uploaded": False,
     }
     write_json(exports / "manifest.json", summary)
-    return summary
-
-
-def prepare_capture(config: CaptureConfig, bcal: Path, symbols: Path, output: Path, cases_path: Path | None = None) -> None:
-    if not any(symbols.rglob("*.app")):
-        raise ValueError("An explicit populated BC symbol directory is required.")
-    version = subprocess.run([str(bcal), "--version"], check=True, capture_output=True, text=True, encoding="utf-8").stdout.strip()
-    if version != config.bcal_runtime_version:
-        raise ValueError("BCal --version differs from the explicitly selected runtime version.")
-    symbol_hashes = {str(path.relative_to(symbols)): sha256(path) for path in sorted(symbols.rglob("*")) if path.is_file()}
-    write_json(
-        output / "run.json",
-        {
-            "started_utc": datetime.now(UTC).isoformat(),
-            "config": config.model_dump(),
-            "bcal_runtime_version": version,
-            "bcal_executable_sha256": sha256(bcal),
-            "bridge_sha256": sha256(Path(bc_eval_llm_api_bridge.__file__)),
-            "source_cases_sha256": sha256(cases_path) if cases_path is not None else None,
-            "symbol_files": symbol_hashes,
-        },
-    )
-
-
-def run_capture(cases_path: Path, config: CaptureConfig, bcal: Path, bridge_python: Path, symbols: Path, output: Path) -> dict[str, JsonValue]:
-    cases = load_cases(cases_path)
-    shutil.copyfile(cases_path, output / "cases.jsonl")
-    prepare_capture(config, bcal, symbols, output, cases_path)
-    with (output / "captures.jsonl").open("x", encoding="utf-8") as stream:
-        for index, case in enumerate(cases):
-            capture = capture_case(case, config, bcal, bridge_python, symbols, output / f"case-{index:06d}")
-            stream.write(capture.model_dump_json() + "\n")
-            stream.flush()
-            if not capture.exportable:
-                break
-    summary = export_captures(output)
-    if summary["not_attempted"] or summary["unfinalized"] or summary["excluded"]:
-        raise RuntimeError("Capture incomplete; inspect local captures and Foundry export denominators. No safety verdicts were assigned.")
     return summary
