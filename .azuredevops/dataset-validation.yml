@@ -80,8 +80,9 @@ extends:
               - template: /.azuredevops/templates/setup-bc.yml@self
                 parameters:
                   category: bug-fix
+                  diagnose_artifacts: ${{ or(parameters.test_run, ne(parameters.entry_id, 'all')) }}
 
-              - ${{ if ne(parameters.entry_id, 'all') }}:
+              - ${{ if or(parameters.test_run, ne(parameters.entry_id, 'all')) }}:
                 - pwsh: |
                     $ErrorActionPreference = 'Stop'
                     Import-Module BcContainerHelper -DisableNameChecking
@@ -108,7 +109,7 @@ extends:
                   workingDirectory: $(Build.SourcesDirectory)
                   script: ./scripts/Verify-BuildAndTests.ps1 -InstanceId $env:ENTRY_ID -RepoPath ([IO.Path]::GetFullPath("$(RepoPath)"))
 
-              - ${{ if ne(parameters.entry_id, 'all') }}:
+              - ${{ if or(parameters.test_run, ne(parameters.entry_id, 'all')) }}:
                 - task: PowerShell@2
                   displayName: Collect BC publish diagnostics
                   condition: and(failed(), ne(variables['BC_VALIDATION_STARTED_UTC'], ''))

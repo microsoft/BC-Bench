@@ -14,6 +14,9 @@ parameters:
 - name: bc_mcp
   type: boolean
   default: false
+- name: diagnose_artifacts
+  type: boolean
+  default: false
 
 steps:
 - ${{ if not(parameters.skip_container) }}:
@@ -34,6 +37,20 @@ steps:
 
   - powershell: Write-Host "##vso[task.setvariable variable=PSModulePath]$(Agent.TempDirectory)\Modules;$env:PSModulePath"
     displayName: Put BcContainerHelper on PSModulePath
+
+  - ${{ if parameters.diagnose_artifacts }}:
+    - task: PowerShell@2
+      displayName: Diagnose BC artifact downloads
+      continueOnError: true
+      timeoutInMinutes: 2
+      env:
+        ENTRY_ID: $(EntryId)
+      inputs:
+        pwsh: true
+        targetType: filePath
+        filePath: scripts/Diagnose-BCArtifacts.ps1
+        arguments: -InstanceId $env:ENTRY_ID -Category "${{ parameters.category }}"
+        workingDirectory: $(Build.SourcesDirectory)
 
 - task: PowerShell@2
   displayName: Set up ${{ iif(parameters.skip_container, 'repository', 'BC container and repository') }} for $(EntryId)
