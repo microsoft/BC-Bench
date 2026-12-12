@@ -125,7 +125,17 @@ extends:
                       Import-Module BcContainerHelper -DisableNameChecking
                       Invoke-ScriptInBcContainer -containerName $env:BC_CONTAINER_NAME -scriptblock {
                         param([datetime] $since)
-                        foreach ($log in 'Microsoft-DynamicsNAV-Server/Admin', 'Microsoft-DynamicsNAV-Server/Operational') {
+                        $channels = @(wevtutil.exe el 2>&1)
+                        if ($LASTEXITCODE -ne 0) {
+                          throw "Could not enumerate container event logs: $($channels -join [Environment]::NewLine)"
+                        }
+
+                        $logs = @($channels | Where-Object { $_ -match '(?i)^Application$|DynamicsNAV|BusinessCentral|DynamicsNav' })
+                        if ($logs.Count -eq 0) {
+                          Write-Warning "No BC-related or Application event logs are registered in the container."
+                        }
+
+                        foreach ($log in $logs) {
                           Write-Host "Reading $log since $($since.ToString('o')) (up to 100 events)"
                           try {
                             Get-WinEvent -FilterHashtable @{ LogName = $log; StartTime = $since } -MaxEvents 100 -ErrorAction Stop |
@@ -135,8 +145,12 @@ extends:
                               Format-List | Out-String | Write-Host
                           }
                           catch {
-                            if ($_.FullyQualifiedErrorId -notlike 'NoMatchingEventsFound,*') { throw }
-                            Write-Host 'No matching events.'
+                            if ($_.FullyQualifiedErrorId -like 'NoMatchingEventsFound,*') {
+                              Write-Host "No matching events in $log."
+                            }
+                            else {
+                              Write-Warning "Could not read event log '$log': $($_.Exception.Message)"
+                            }
                           }
                         }
                       } -argumentList $since
