@@ -35,23 +35,11 @@ The judge receives `sum((expected_in_file + ignored_in_file) * generated_in_file
 
 `code-review` is the evaluation contract: it owns the dataset, structured `review.json` output, scorer, result schema, and leaderboard schema. A runner is the system under test. The same entries can be evaluated through the generic GitHub Copilot CLI and Claude Code runners, allowing direct cross-system comparisons under one scorer.
 
-BC PR Review is a separate agent harness fixed to the `code-review` category. It runs the production BC-ALAgents review engine with BCQuality, while generic Copilot and Claude runners continue to use their own prompts and configuration:
-
 ```text
 bcbench evaluate copilot <entry> --category code-review
+bcbench evaluate copilot <entry> --category code-review --bcquality pinned
 bcbench evaluate claude <entry> --category code-review
-bcbench evaluate pr-review <entry>
 ```
-
-BC-ALAgents is the PR Review harness boundary. Its commit is pinned by `BC_ALAGENTS_COMMIT` in `src/bcbench/agent/pr_review/agent.py`, `bcbench evaluate pr-review` refuses any other engine checkout, and that engine commit owns the BCQuality version through its own configuration. Changing the *default* pin still requires a new BC-Bench version and must record the BC-ALAgents commit SHA in the release notes.
-
-For a durable experiment, push the pipeline and/or BCQuality changes through a BC-ALAgents branch, update `BC_ALAGENTS_COMMIT` to that immutable commit, then run BC-Bench from a branch with a draft PR describing the experiment (see [EXPERIMENT.md](https://github.com/microsoft/BC-Bench/blob/main/EXPERIMENT.md)). This keeps the reproducible dependency chain BC-Bench -> BC-ALAgents -> BCQuality, and records why the revision was evaluated.
-
-For a quick look at another revision without branching or re-pinning, use `bcbench run pr-review --engine-path <checkout>`; it generates the review without scoring or recording results.
-
-Either way, hold everything else fixed: the benchmark version, the model, the Copilot CLI version the engine uses internally, and the configured minimum severity. Locally, `bcbench evaluate pr-review --engine-path <checkout>` requires a clean checkout of the pinned engine and uses the configured severity; use `bcbench run pr-review` for dirty-checkout smoke tests or `--min-severity` overrides.
-
-BC PR Review records wall-clock duration, prompt/completion/total tokens, and exact AI credits. Usage values come from the engine's strictly validated schema-v1 `_run-metrics.json`, never from console transcripts. API-call details, knowledge-filter counts, token subcategories, completeness diagnostics, and producer metadata remain in that raw artifact rather than being promoted into BC-Bench result and leaderboard schemas.
 
 Unavailable AI credits remain `null` in bceval exports; observed zero remains zero. The pinned bc-eval 0.6.1 consumer requires numeric prompt/completion tokens, so its existing zero fallbacks for missing tokens remain unchanged. Use the original per-entry result metrics, not bceval token fields, to distinguish unknown usage from measured zero.
 

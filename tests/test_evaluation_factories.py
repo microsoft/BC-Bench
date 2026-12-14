@@ -99,7 +99,7 @@ class TestEvaluationResultFactories:
 
     def test_judge_models_are_populated_from_shared_config(self, tmp_path):
         config = get_config().judge
-        context = create_evaluation_context(tmp_path, category=EvaluationCategory.NL2AL)
+        context = create_evaluation_context(tmp_path, category=EvaluationCategory.EXT_REQUEST_IMPLEMENT)
 
         lm_checklist_result = JudgeBasedEvaluationResult.create_raw(context, AgentResult(), "output")
         code_review_result = create_codereview_result()

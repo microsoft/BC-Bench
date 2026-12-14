@@ -48,20 +48,19 @@ def test_timeout_result_keeps_version_resolved_before_execution(tmp_path: Path) 
 def test_summary_uses_artifact_version_not_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     result = create_bugfix_result().model_copy(update={"agent_version": "1.2.3"})
     monkeypatch.setenv("COPILOT_CLI_VERSION", "9.9.9")
-    monkeypatch.setenv("BC_ALAGENTS_COMMIT", "f" * 40)
 
     assert EvaluationResultSummary.from_results([result], "run").agent_version == "1.2.3"
 
 
 def test_repeated_versions_aggregate_and_different_versions_stay_separate(tmp_path: Path) -> None:
-    for index, version in enumerate(["a" * 40, "b" * 40, "a" * 40]):
-        result = create_codereview_result(agent_name=HarnessName.PR_REVIEW).model_copy(update={"agent_version": version})
+    for index, version in enumerate(["1.2.3", "1.2.4", "1.2.3"]):
+        result = create_codereview_result(agent_name=HarnessName.COPILOT).model_copy(update={"agent_version": version})
         summary = EvaluationResultSummary.from_results([result], f"run-{index}")
         summary.save(tmp_path, "summary.json")
         result_update(tmp_path / "summary.json", leaderboard_dir=tmp_path, n=5)
 
     leaderboard = Leaderboard.load(tmp_path / f"{EvaluationCategory.CODE_REVIEW.value}.json")
-    assert {aggregate.agent_version: aggregate.num_runs for aggregate in leaderboard.aggregate} == {"a" * 40: 2, "b" * 40: 1}
+    assert {aggregate.agent_version: aggregate.num_runs for aggregate in leaderboard.aggregate} == {"1.2.3": 2, "1.2.4": 1}
     assert all(aggregate.experiment is None for aggregate in leaderboard.aggregate)
 
 

@@ -6,7 +6,7 @@ from bcbench_core.agent.metrics import AgentMetrics
 
 from bcbench.results.base import BaseEvaluationResult
 from bcbench.results.summary import EvaluationResultSummary
-from bcbench.types import EvaluationCategory, HarnessName, PRReviewMetrics
+from bcbench.types import EvaluationCategory, HarnessName
 from tests.conftest import create_bugfix_result, create_codereview_result, create_testgen_result
 
 
@@ -231,14 +231,13 @@ class TestCategorySerialization:
         assert result.metrics.tool_usage["bash"] == 5
         assert result.metrics.tool_usage["view"] == 3
 
-    def test_pr_review_metrics_round_trip(self, tmp_path):
+    def test_code_review_metrics_round_trip(self, tmp_path):
         original = create_codereview_result(
-            agent_name=HarnessName.PR_REVIEW,
-            metrics=PRReviewMetrics(
+            agent_name=HarnessName.COPILOT,
+            metrics=AgentMetrics(
                 execution_time=10.0,
-                api_calls=2,
-                usage_complete=True,
-                copilot_cli_version="1.0.82",
+                ai_credits=0.25,
+                total_tokens=200,
             ),
         )
         original.save(tmp_path, "result.jsonl")
@@ -246,10 +245,7 @@ class TestCategorySerialization:
         payload = json.loads((tmp_path / "result.jsonl").read_text(encoding="utf-8"))
         loaded = BaseEvaluationResult.from_json(payload)
 
-        assert payload["metrics"]["kind"] == "pr-review"
-        assert isinstance(loaded.metrics, PRReviewMetrics)
-        assert loaded.metrics.api_calls == 2
-        assert loaded.metrics.copilot_cli_version == "1.0.82"
+        assert loaded.metrics == original.metrics
 
     def test_tool_usage_round_trip(self, tmp_path):
         tool_usage = {"bash": 10, "view": 5}

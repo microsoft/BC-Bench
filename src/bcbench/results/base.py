@@ -7,10 +7,11 @@ from typing import Any, Self, cast, override
 
 from bcbench_core.agent.experiment import ExperimentConfiguration
 from bcbench_core.agent.harness import AgentResult
+from bcbench_core.agent.metrics import AgentMetrics
 from pydantic import BaseModel, JsonValue, model_validator
 
 from bcbench.dataset import BaseDatasetEntry
-from bcbench.types import AnyAgentMetrics, EvaluationCategory, EvaluationContext
+from bcbench.types import EvaluationCategory, EvaluationContext
 
 logger = logging.getLogger(__name__)
 
@@ -34,17 +35,14 @@ class BaseEvaluationResult(BaseModel):
     output: str = ""
     error_message: str | None = None
 
-    metrics: AnyAgentMetrics | None = None
+    metrics: AgentMetrics | None = None
     experiment: ExperimentConfiguration | None = None
 
     @classmethod
     def _base_fields[E: BaseDatasetEntry](cls, context: EvaluationContext[E], agent_result: AgentResult) -> dict[str, Any]:
-        metrics_contract = context.agent.harness.metrics_contract
         if not agent_result.metrics:
             logger.warning(f"Creating result for {context.entry.instance_id} with no agent metrics - performance data will be unavailable")
-        elif type(agent_result.metrics) is not metrics_contract.metrics_type:
-            raise TypeError(f"{context.agent.harness} must use {metrics_contract.metrics_type.__name__}, got {type(agent_result.metrics).__name__}")
-        elif missing_metrics := sorted(name for name in metrics_contract.required_fields if getattr(agent_result.metrics, name) is None):
+        elif missing_metrics := sorted(name for name in context.agent.harness.required_metric_fields if getattr(agent_result.metrics, name) is None):
             logger.warning(f"Result for {context.entry.instance_id} missing metrics: {', '.join(missing_metrics)}")
 
         return {

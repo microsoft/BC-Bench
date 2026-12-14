@@ -45,9 +45,8 @@ def _to_int(value: object) -> int | None:
 
 
 def _normalize_comment(item: dict[Any, Any]) -> ReviewComment | None:
-    # Two producers are in play: the pr_review agent emits file/line_start/line_end/body,
-    # while the BCApps review instructions ask for filePath/lineNumber/issue. BCQuality
-    # reports name the line "line", so that spelling is kept for a flattened report.
+    # Accept both the benchmark template and the BCApps review instructions' field names.
+    # Flattened BCQuality reports use "line".
     file_path = item.get("file") or item.get("filePath")
     line_start = _to_int(item.get("line_start") or item.get("lineNumber") or item.get("line"))
     line_end = _to_int(item.get("line_end"))

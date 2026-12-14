@@ -10,7 +10,7 @@ from bcbench_core.ci import job_matrix, write_step_outputs
 from bcbench.cli_options import EvaluationCategoryOption
 from bcbench.config import get_config
 from bcbench.dataset import BaseDatasetEntry, CodeReviewEntry, RepoGroundedEntry
-from bcbench.dataset.dataset_entry import NL2ALEntry, _BugFixTestGenBase
+from bcbench.dataset.dataset_entry import _BugFixTestGenBase
 from bcbench.types import EvaluationCategory
 
 logger = logging.getLogger(__name__)
@@ -94,10 +94,6 @@ def view_entry(
         info_table.add_row("Repo", entry.repo)
         info_table.add_row("Base Commit", entry.base_commit)
 
-    if isinstance(entry, NL2ALEntry):
-        info_table.add_row("Page", entry.page)
-        info_table.add_row("Audience", entry.audience)
-
     metadata_dict = entry.metadata.model_dump()
     for field_name, field_value in metadata_dict.items():
         if field_value is not None:
@@ -158,17 +154,6 @@ def view_entry(
             console.print(comment_table)
         else:
             console.print("[dim]No expected comments[/dim]")
-    elif isinstance(entry, NL2ALEntry):
-        console.print("\n[bold cyan]Expected Checklist:[/bold cyan]")
-        if entry.expected:
-            checklist_table = Table()
-            checklist_table.add_column("Level", style="magenta")
-            checklist_table.add_column("Assertion", style="yellow")
-            for assertion in entry.expected:
-                checklist_table.add_row(assertion["level"], assertion["text"])
-            console.print(checklist_table)
-        else:
-            console.print("[dim]No expected assertions[/dim]")
 
 
 @dataset_app.command("version")
