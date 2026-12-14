@@ -37,7 +37,7 @@ The judge receives `sum((expected_in_file + ignored_in_file) * generated_in_file
 
 ```text
 bcbench evaluate copilot <entry> --category code-review
-bcbench evaluate copilot <entry> --category code-review --bcquality
+bcbench evaluate copilot <entry> --category code-review --bcquality pinned
 bcbench evaluate claude <entry> --category code-review
 ```
 
