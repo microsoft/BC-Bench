@@ -24,7 +24,7 @@ BC-Bench/
 ├── dataset/                  # Benchmark dataset tasks
 ├── scripts/                  # Scripts for container setup & test execution; not needed for local development
 ├── notebooks/                # Analysis and visualization of results
-├── evaluator/                # Braintrust scorer integration, used only when uploading result to Braintrust
+├── evaluator/                # Scorer and metric definitions used by bc-eval in Azure DevOps
 └── docs/                     # GitHub Page for the leaderboard site
 ```
 
@@ -49,7 +49,7 @@ cd BC-Bench
 uv python install
 
 # Install dependencies
-uv sync --all-groups --all-extras
+uv sync --all-groups
 
 # Install pre-commit hooks
 uv run pre-commit install

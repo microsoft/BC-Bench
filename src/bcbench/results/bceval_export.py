@@ -1,6 +1,4 @@
-"""
-Convert the result into a format that bceval can consume and upload to Braintrust.
-"""
+"""Export benchmark results for bc-eval scoring and optional Kusto upload."""
 
 import json
 import logging
@@ -20,8 +18,7 @@ logger = logging.getLogger(__name__)
 def _experiment_metadata(experiment: ExperimentConfiguration | None, git_ref: str | None, benchmark_version: str) -> dict[str, Any]:
     """Metadata identifying whether a run is a baseline or an experiment, and its configuration.
 
-    bc-eval promotes the ``EvalRunType`` key to the Kusto ``EvalRunType``/``testJobType`` fields
-    unless the summarize workflow overrides it with ``--eval-run-type experiment``.
+    bc-eval promotes the ``EvalRunType`` key to the Kusto ``EvalRunType``/``testJobType`` fields.
     """
     is_experiment: bool = experiment is not None and not experiment.is_empty()
     return {

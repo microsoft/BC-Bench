@@ -37,7 +37,7 @@ class PassMetrics(TypedDict):
 
 
 def load_results_df(setup_folder: Path) -> pd.DataFrame:
-    """Load results from a setup folder. Handles Braintrust export format."""
+    """Load current and historical JSONL results from a setup folder."""
     rows = []
     for jsonl_file in setup_folder.glob("*.jsonl"):
         run_id = jsonl_file.stem
@@ -46,7 +46,7 @@ def load_results_df(setup_folder: Path) -> pd.DataFrame:
                 continue
             data = json.loads(line)
 
-            # Normalize field names (Braintrust uses PascalCase)
+            # Historical exports use PascalCase.
             scores = data.get("scores", {})
             metrics = data.get("metrics", {}) or {}
             review = data.get("review", {})
