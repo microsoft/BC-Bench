@@ -58,6 +58,19 @@ if (-not (Test-Path $RepoPath)) {
 
 Import-Module BcContainerHelper -Force -DisableNameChecking
 
+$containerIp = Get-BcContainerIpAddress -containerName $ContainerName
+$no_proxy = $env:NO_PROXY -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ }
+if ($containerIp -notin $no_proxy) {
+    $no_proxy += $containerIp
+    $env:NO_PROXY = $no_proxy -join ","
+}
+
+$serverConfig = Get-BcContainerServerConfiguration -ContainerName $ContainerName
+$protocol = if ($serverConfig.DeveloperServicesSSLEnabled -eq 'true') { 'https' } else { 'http' }
+$devEndpoint = [uri] "${protocol}://${containerIp}:$($serverConfig.DeveloperServicesPort)/$($serverConfig.ServerInstance)/dev/apps"
+$bypassed = [System.Net.Http.HttpClient]::DefaultProxy.IsBypassed($devEndpoint)
+Write-Log "Dev endpoint $devEndpoint bypasses proxy: $bypassed" -Level Info
+
 [ValidationResult[]]$validationResults = @()
 
 foreach ($entry in $entries) {
