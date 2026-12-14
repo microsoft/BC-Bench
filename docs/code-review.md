@@ -31,6 +31,16 @@ The judge receives `sum((expected_in_file + ignored_in_file) * generated_in_file
 
 `CodeReviewResult.create` requires explicit expected and ignored match lists from the caller. It only computes metrics from those established matches; it never infers matches from comment locations or invokes the judge itself.
 
+Each scored result also records a **`match_trace`** so it can be explained and rescored without calling the judge again. The trace references comments only by index into the result's own `expected_comments`, `ignored_comments` and `generated_comments`; it stores no comment text or judge reasoning. It is written to the saved result after the agent has finished, never into the reviewed workspace.
+
+- **`candidates`** — every judged pair in judge order (expected candidates first, then ignored). Each pair carries:
+  - the judge `decision`: `match`, `no_match`, or `missing` when the judge returned no verdict for the pair;
+  - the `line_distance`;
+  - the assignment `outcome`: `assigned`, `confirmed_unassigned` (confirmed, but one-to-one assignment used either comment elsewhere), `rejected` or `missing_verdict`.
+- **`generated`** — one outcome per generated comment: `matched_expected` or `matched_ignored` (with the gold index), otherwise `confirmed_unassigned`, `missing_verdict`, `rejected`, or `no_candidate` when no gold comment is in the same file.
+
+A `missing` verdict is recorded separately but scored exactly like `no_match`, so metrics are unchanged. `CodeReviewResult.replay()` recomputes the assignment and every score from the recorded decisions and must equal the saved result. Results saved before this field existed still load, with `match_trace` set to `None`, but cannot be replayed.
+
 ## Category and runners
 
 `code-review` is the evaluation contract: it owns the dataset, structured `review.json` output, scorer, result schema, and leaderboard schema. A runner is the system under test. The same entries can be evaluated through the generic GitHub Copilot CLI and Claude Code runners, allowing direct cross-system comparisons under one scorer.
