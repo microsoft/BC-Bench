@@ -8,16 +8,16 @@ from bcbench.dataset.codereview import ReviewComment, Severity
 from bcbench.types import AgentConfig, EvaluationCategory, HarnessName
 
 
-def test_repository_harnesses_have_target_dir():
+def test_all_harnesses_have_target_dir():
     repo_path = Path("C:/test/repo")
-    for harness in (HarnessName.COPILOT, HarnessName.CLAUDE):
+    for harness in HarnessName:
         target_dir = harness.get_target_dir(repo_path)
         assert isinstance(target_dir, Path)
         assert str(target_dir).startswith(str(repo_path))
 
 
-def test_repository_harnesses_have_instruction_filename():
-    for harness in (HarnessName.COPILOT, HarnessName.CLAUDE):
+def test_all_harnesses_have_instruction_filename():
+    for harness in HarnessName:
         filename = harness.instruction_filename
         assert isinstance(filename, str)
         assert filename.endswith(".md")

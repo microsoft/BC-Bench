@@ -138,8 +138,6 @@ class HarnessName(StrEnum):
                     completion_tokens=None,
                     tool_usage=None,
                 )
-            case _:
-                raise ValueError(f"Unknown HarnessName: {self}")
 
         return frozenset(metrics.model_fields_set)
 
@@ -150,8 +148,6 @@ class HarnessName(StrEnum):
                 return "copilot-instructions.md"
             case HarnessName.CLAUDE:
                 return "CLAUDE.md"
-            case _:
-                raise ValueError(f"{self.value} does not support repository instructions")
 
     def get_target_dir(self, repo_path: Path) -> Path:
         match self:
@@ -159,8 +155,6 @@ class HarnessName(StrEnum):
                 return repo_path / ".github"
             case HarnessName.CLAUDE:
                 return repo_path / ".claude"
-            case _:
-                raise ValueError(f"{self.value} does not support repository setup")
 
 
 class EvaluationCategory(StrEnum):
