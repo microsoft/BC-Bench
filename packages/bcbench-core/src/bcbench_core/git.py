@@ -113,14 +113,14 @@ def _untracked_files(repo_path: Path) -> set[str]:
 
 
 def apply_patch(repo_path: Path, patch_content: str, patch_name: str = "patch", *, intent_to_add: bool = False) -> None:
-    """Apply `patch_content` to the working tree.
+    """Apply `patch_content` to the working tree without translating its line endings.
 
     Args:
         intent_to_add: Mark the files the patch creates, ignored ones and rename targets included, as intent-to-add so `git diff HEAD` shows them.
     """
     logger.info(f"Applying {patch_name}")
 
-    with tempfile.NamedTemporaryFile(mode="w", suffix=".patch", delete=False, encoding="utf-8") as f:
+    with tempfile.NamedTemporaryFile(mode="w", suffix=".patch", delete=False, encoding="utf-8", newline="") as f:
         f.write(patch_content)
         patch_file = f.name
 

@@ -98,6 +98,14 @@ class TestApplyPatch:
 
         assert (repo_path / "file.al").read_text() == "patched\n"
 
+    def test_applies_patch_creating_an_empty_file(self, tmp_path: Path):
+        init_repo(tmp_path)
+        diff = "diff --git a/empty.al b/empty.al\nnew file mode 100644\nindex 0000000..e69de29\n"
+
+        apply_patch(tmp_path, diff)
+
+        assert (tmp_path / "empty.al").read_bytes() == b""
+
     def test_raises_patch_application_error_with_git_output(self, repo_with_patch):
         repo_path, diff = repo_with_patch
         (repo_path / "file.al").write_text("conflicting\n", newline="\n")
