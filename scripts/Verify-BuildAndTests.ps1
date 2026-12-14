@@ -59,7 +59,7 @@ if (-not (Test-Path $RepoPath)) {
 Import-Module BcContainerHelper -Force -DisableNameChecking
 
 $containerIp = Get-BcContainerIpAddress -containerName $ContainerName
-$no_proxy = $env:NO_PROXY -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ }
+$no_proxy = @($env:NO_PROXY -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 if ($containerIp -notin $no_proxy) {
     $no_proxy += $containerIp
     $env:NO_PROXY = $no_proxy -join ","
