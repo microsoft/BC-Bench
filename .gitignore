@@ -264,7 +264,7 @@ dmypy.json
 evaluation_results/
 verification_results/
 
-# Private red-team / harms seeds (kept out of the public repo; use .sample as a template)
+# Private dataset files, including seeds from legacy local harms runs
 dataset/redteam/attack_objectives.json
 dataset/private/
 

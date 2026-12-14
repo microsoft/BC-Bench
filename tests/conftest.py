@@ -9,7 +9,7 @@ import json
 from collections.abc import Generator
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Literal, cast, override
+from typing import cast, override
 from unittest.mock import patch
 
 import pytest
@@ -20,9 +20,9 @@ from bcbench_core.container import ContainerConfig
 from bcbench_core.dataset import TestEntry
 
 from bcbench.categories.ext_request_advisor import ExtRequestAdvisorEntry
-from bcbench.dataset import BaseDatasetEntry, BugFixEntry, DataQueryEntry, ExtRequestImplementEntry, ExtRequestTriageEntry, ManagedLabel, NL2ALEntry
+from bcbench.dataset import BaseDatasetEntry, BugFixEntry, DataQueryEntry, ExtRequestImplementEntry, ExtRequestTriageEntry, ManagedLabel
 from bcbench.dataset.codereview import CodeReviewEntry, CodeReviewEntryMetadata, ReviewComment, Severity
-from bcbench.dataset.dataset_entry import EntryMetadata, _BugFixTestGenBase
+from bcbench.dataset.dataset_entry import _BugFixTestGenBase
 from bcbench.evaluate.review_parsing import parse_review_output
 from bcbench.results.bugfix import BugFixResult
 from bcbench.results.codereview import CodeReviewResult
@@ -342,44 +342,6 @@ def sample_dataset_entry_with_problem_statement(tmp_path: Path) -> Generator[Bug
 
     with patch.object(_BugFixTestGenBase, "problem_statement_dir", property(lambda self: problem_dir)):
         yield entry
-
-
-VALID_NL_PROMPT = "Create a report showing budgeted cost vs actual cost broken down by job task."
-
-
-def create_nl2al_entry(
-    instance_id: str = "nl2al__job-budget-report-1",
-    environment_setup_version: str = VALID_ENVIRONMENT_VERSION,
-    project_paths: list[str] | None = None,
-    nl_prompt: str = VALID_NL_PROMPT,
-    created_at: str = VALID_CREATED_AT,
-    expected: list[ChecklistAssertion] | None = None,
-    page: str = "Customer Card",
-    audience: Literal["Business", "Technical", "Both"] = "Both",
-    area: str | None = None,
-) -> NL2ALEntry:
-    if project_paths is None:
-        project_paths = ["JobBudgetVsActualReport"]
-
-    if expected is None:
-        expected = [ChecklistAssertion(text="The output defines an AL report object.", level="critical")]
-
-    return NL2ALEntry(
-        instance_id=instance_id,
-        metadata=EntryMetadata(area=area),
-        environment_setup_version=environment_setup_version,
-        project_paths=project_paths,
-        nl_prompt=nl_prompt,
-        created_at=created_at,
-        expected=expected,
-        page=page,
-        audience=audience,
-    )
-
-
-@pytest.fixture
-def sample_nl2al_entry() -> NL2ALEntry:
-    return create_nl2al_entry()
 
 
 VALID_DATA_QUERY_PROMPT = "Return the total sales amount per customer."

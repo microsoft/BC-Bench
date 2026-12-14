@@ -1,14 +1,12 @@
 import logging
-from typing import Annotated, cast
+from typing import Annotated
 
 import typer
-from bcbench_core.agent.harness import AgentResult
 from bcbench_core.ci import log_group
 from bcbench_core.evaluation import evaluate_task
-from bcbench_core.exceptions import AgentError
 from bcbench_core.filesystem import prepare_run_dir
 
-from bcbench.agent import BCalBackendConfig, BCalHarness, ClaudeHarness, CopilotHarness, PRReviewHarness
+from bcbench.agent import ClaudeHarness, CopilotHarness
 from bcbench.cli_options import (
     AgentConfigPath,
     BCQualityOption,
@@ -23,21 +21,17 @@ from bcbench.cli_options import (
     CopilotModel,
     EvaluationCategoryOption,
     OutputDir,
-    PRReviewEnginePath,
     RepoPath,
     RunId,
     load_agent_config,
     resolve_evaluation_runtime,
 )
 from bcbench.config import get_config
-from bcbench.dataset import NL2ALEntry
-from bcbench.dataset.codereview import CodeReviewEntry
-from bcbench.evaluate import CodeReviewPipeline, NL2ALPipeline
 from bcbench.evaluate.codereview_judge_calibration import run_calibration
 from bcbench.paths import SHARED_CONFIG_FILE
-from bcbench.results import BaseEvaluationResult, JudgeBasedEvaluationResult
+from bcbench.results import BaseEvaluationResult
 from bcbench.results.base import RESULT_FILE_SUFFIX
-from bcbench.types import AgentConfig, EvaluationCategory, EvaluationContext
+from bcbench.types import AgentConfig, EvaluationContext
 
 logger = logging.getLogger(__name__)
 _config = get_config()
@@ -173,91 +167,6 @@ def evaluate_claude_code(
         with log_group(_config.env.ci, f"{context.agent.harness} -- Entry: {entry_id}"):
             result: BaseEvaluationResult = evaluate_task(definition.make(agent_config), context, harness, context.agent_request(), on_timeout=definition.timeout_result)
         result.save(run_dir, f"{entry_id}{RESULT_FILE_SUFFIX}")
-
-    logger.info("Evaluation complete!")
-    logger.info(f"Results saved to: {run_dir}")
-
-
-@evaluate_app.command("pr-review")
-def evaluate_pr_review(
-    entry_id: Annotated[str, typer.Argument(help="Entry ID to run")],
-    model: CopilotModel = "gpt-6.2-sol",
-    repo_path: RepoPath = _config.paths.testbed_path,
-    output_dir: OutputDir = _config.paths.evaluation_results_path,
-    run_id: RunId = "pr_review_test_run",
-    engine_path: PRReviewEnginePath = None,
-) -> None:
-    """
-    Evaluate BC PR Review on a single code-review entry.
-
-    This production-fidelity runner is fixed to the code-review category, while the same
-    category can also run through the generic copilot and claude commands for cross-system
-    comparison. The resulting review.json is scored by the shared code-review pipeline.
-    Requires a local BC-ALAgents checkout (--engine-path or BC_PR_REVIEW_ROOT),
-    PowerShell 7+, and an authenticated Copilot CLI.
-
-    To only generate review.json without scoring, use 'bcbench run pr-review' instead.
-    """
-    category = EvaluationCategory.CODE_REVIEW
-    entry = CodeReviewEntry.load(category.dataset_path(), entry_id=entry_id)[0]
-    harness = PRReviewHarness(model=model, engine_path=engine_path)
-    run_dir = prepare_run_dir(output_dir, run_id)
-
-    logger.info(f"Running evaluation on entry {entry_id} with the BC-ALAgents review engine")
-
-    context = EvaluationContext(
-        entry=entry,
-        repo_path=repo_path,
-        result_dir=run_dir,
-        container=None,
-        agent=harness.identity(),
-        category=category,
-    )
-
-    CodeReviewPipeline().execute(context, harness)
-
-    logger.info("Evaluation complete!")
-    logger.info(f"Results saved to: {run_dir}")
-
-
-@evaluate_app.command("bcal")
-def evaluate_bcal(
-    entry_id: Annotated[str, typer.Argument(help="Entry ID to run")],
-    repo_path: RepoPath = _config.paths.evaluation_results_path,
-    output_dir: OutputDir = _config.paths.evaluation_results_path,
-    run_id: RunId = "bcal_test_run",
-    llm_command: Annotated[str | None, typer.Option(envvar="BCAL_LLM_COMMAND", help="External LLM command used by BCal")] = None,
-    llm_model: Annotated[str | None, typer.Option(envvar="BCAL_LLM_MODEL", help="Optional model/deployment passed to BCal")] = None,
-) -> None:
-    """
-    Evaluate BCal dotnet tool on single nl2al dataset entry.
-
-    To only run the agent to generate AL code without building, use 'bcbench run bcal' instead.
-    """
-    category = EvaluationCategory.NL2AL
-    entry: NL2ALEntry = cast(NL2ALEntry, category.entry_class.load(category.dataset_path(), entry_id=entry_id)[0])
-    run_dir = prepare_run_dir(output_dir, run_id)
-    harness = BCalHarness(BCalBackendConfig(command=llm_command, model=llm_model))
-
-    logger.info(f"Running evaluation on entry {entry_id} with BCal")
-
-    context = EvaluationContext(
-        entry=entry,
-        repo_path=repo_path,
-        result_dir=run_dir,
-        container=None,
-        agent=harness.identity(),
-        category=category,
-    )
-
-    pipeline = NL2ALPipeline()
-    try:
-        pipeline.execute(context, harness)
-    except AgentError as exc:
-        result = JudgeBasedEvaluationResult.create_failure(context, AgentResult(transcript=exc.transcript), output="", error_message=str(exc))
-        pipeline.save_result(context, result)
-        logger.exception("BCal execution failed for %s", entry.instance_id)
-        raise typer.Exit(code=1) from exc
 
     logger.info("Evaluation complete!")
     logger.info(f"Results saved to: {run_dir}")

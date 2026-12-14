@@ -30,7 +30,7 @@ from bcbench.results.summary import (
 )
 from bcbench.results.testgeneration import TestGenerationResult
 from bcbench.types import EvaluationCategory
-from tests.conftest import create_bugfix_result, create_codereview_result, create_evaluation_context, create_nl2al_entry, create_testgen_result
+from tests.conftest import create_bugfix_result, create_codereview_result, create_evaluation_context, create_ext_implement_entry, create_testgen_result
 
 
 def _make_config_with_summary(summary_path: str):
@@ -181,16 +181,16 @@ class TestFromJsonDispatch:
 
 class TestJudgeScoredValidation:
     def test_restores_missing_judge_model_for_timeout(self, tmp_path):
-        ctx = create_evaluation_context(tmp_path, entry=create_nl2al_entry(), category=EvaluationCategory.NL2AL)
+        ctx = create_evaluation_context(tmp_path, entry=create_ext_implement_entry(), category=EvaluationCategory.EXT_REQUEST_IMPLEMENT)
         payload = BaseEvaluationResult.create_agent_timeout_failure(ctx, AgentResult()).model_dump(mode="json")
 
         loaded = JudgeBasedEvaluationResult.model_validate(payload)
 
         assert isinstance(loaded, JudgeBasedEvaluationResult)
-        assert loaded.judge_model == EvaluationCategory.NL2AL.judge_model
+        assert loaded.judge_model == EvaluationCategory.EXT_REQUEST_IMPLEMENT.judge_model
 
     def test_rejects_missing_judge_model_for_non_timeout(self, tmp_path):
-        ctx = create_evaluation_context(tmp_path, entry=create_nl2al_entry(), category=EvaluationCategory.NL2AL)
+        ctx = create_evaluation_context(tmp_path, entry=create_ext_implement_entry(), category=EvaluationCategory.EXT_REQUEST_IMPLEMENT)
         payload = JudgeBasedEvaluationResult.create_raw(ctx, AgentResult(), "output").model_dump(mode="json")
         del payload["judge_model"]
 
@@ -383,8 +383,8 @@ class TestSummaryFromJson:
     [
         pytest.param(create_bugfix_result, "GitHub Copilot", "1.0.82", id="copilot-version"),
         pytest.param(create_testgen_result, "Claude Code", "2.1.221", id="claude-version"),
-        pytest.param(create_codereview_result, "BC PR Review", "a" * 40, id="pr-review-sha"),
-        pytest.param(create_codereview_result, "BC PR Review", None, id="pr-review-unrecorded"),
+        pytest.param(create_codereview_result, "GitHub Copilot", "1.2.3", id="code-review-version"),
+        pytest.param(create_codereview_result, "GitHub Copilot", None, id="code-review-unrecorded"),
     ],
 )
 class TestAgentVersionDisplay:
@@ -399,7 +399,6 @@ class TestAgentVersionDisplay:
         create_console_summary([result], summary)
 
         assert f"Agent Version: {agent_version or 'Unrecorded'}" in output.export_text(clear=False)
-        assert "BC-ALAgents/commit/" not in output.export_html()
         assert result.agent_version == agent_version
         assert summary.agent_version == agent_version
 
@@ -415,7 +414,6 @@ class TestAgentVersionDisplay:
 
         content = sections[0]
         assert f"- Agent Version: {agent_version or 'Unrecorded'}\n" in content
-        assert "BC-ALAgents/commit/" not in content
         assert result.agent_version == agent_version
         assert summary.agent_version == agent_version
 

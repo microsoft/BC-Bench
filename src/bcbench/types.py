@@ -26,8 +26,6 @@ __all__ = [
     "AL_MCP_SERVER_NAME",
     "BC_MCP_SERVER_NAME",
     "AgentConfig",
-    "AgentMetricsContract",
-    "AnyAgentMetrics",
     "Checklist",
     "ChecklistAssertion",
     "ChecklistLevel",
@@ -39,7 +37,6 @@ __all__ = [
     "HttpMcpServer",
     "JudgeCalibrationReport",
     "McpServerConfig",
-    "PRReviewMetrics",
     "PluginConfig",
     "RepoSlug",
     "StdioMcpServer",
@@ -69,33 +66,6 @@ type CommitSha = Annotated[str, StringConstraints(pattern=r"^[0-9a-fA-F]{40}$")]
 
 # A GitHub repository in "owner/repo" form
 type RepoSlug = Annotated[str, StringConstraints(pattern=r"^[a-zA-Z0-9_-]+/[a-zA-Z0-9_-]+$")]
-
-
-class PRReviewMetrics(AgentMetrics):
-    kind: Literal["pr-review"] = "pr-review"
-
-    cached_tokens: int | None = Field(default=None, ge=0)
-    cache_creation_tokens: int | None = Field(default=None, ge=0)
-    reasoning_tokens: int | None = Field(default=None, ge=0)
-    api_calls: int | None = Field(default=None, ge=0)
-    failed_api_calls: int | None = Field(default=None, ge=0)
-    usage_api_calls: int | None = Field(default=None, ge=0)
-    usage_complete: bool | None = None
-    malformed_records: int | None = Field(default=None, ge=0)
-    copilot_cli_version: str | None = None
-
-
-type AnyAgentMetrics = Annotated[AgentMetrics | PRReviewMetrics, Field(discriminator="kind")]
-
-
-@dataclass(frozen=True)
-class AgentMetricsContract:
-    metrics_type: type[AgentMetrics]
-    required_fields: frozenset[str]
-
-    def __post_init__(self) -> None:
-        if unknown_fields := self.required_fields - self.metrics_type.model_fields.keys():
-            raise ValueError(f"{self.metrics_type.__name__} does not define required fields: {sorted(unknown_fields)}")
 
 
 # Where an agent plugin comes from: local, or cloned from GitHub
@@ -147,17 +117,9 @@ class HarnessName(StrEnum):
 
     COPILOT = "GitHub Copilot"
     CLAUDE = "Claude Code"
-    BCAL = "BCal"
-    PR_REVIEW = "BC PR Review"
 
     @property
-    def metrics_contract(self) -> AgentMetricsContract:
-        """Metrics schema and fields this harness must populate.
-
-        The model defines which fields may be reported. The required subset
-        controls which missing values produce warnings.
-        """
-
+    def required_metric_fields(self) -> frozenset[str]:
         match self:
             case HarnessName.COPILOT:
                 metrics = AgentMetrics(
@@ -176,20 +138,10 @@ class HarnessName(StrEnum):
                     completion_tokens=None,
                     tool_usage=None,
                 )
-            case HarnessName.BCAL:
-                metrics = AgentMetrics(execution_time=None)
-            case HarnessName.PR_REVIEW:
-                metrics = PRReviewMetrics(
-                    execution_time=None,
-                    prompt_tokens=None,
-                    completion_tokens=None,
-                    total_tokens=None,
-                    ai_credits=None,
-                )
             case _:
                 raise ValueError(f"Unknown HarnessName: {self}")
 
-        return AgentMetricsContract(type(metrics), frozenset(metrics.model_fields_set))
+        return frozenset(metrics.model_fields_set)
 
     @property
     def instruction_filename(self) -> str:
@@ -215,7 +167,6 @@ class EvaluationCategory(StrEnum):
     BUG_FIX = "bug-fix"
     TEST_GENERATION = "test-generation"
     CODE_REVIEW = "code-review"
-    NL2AL = "nl2al"
     DATA_QUERY = "data-query"
     # Single-shot proxy for the interactive advisor: classify, assess feasibility, and draft an issue.
     EXT_REQUEST_ADVISOR = "extensibility-request-advisor"
@@ -247,8 +198,6 @@ class EvaluationCategory(StrEnum):
                 return get_config().paths.dataset_dir / "bcbench.jsonl"
             case EvaluationCategory.CODE_REVIEW:
                 return get_config().paths.dataset_dir / "codereview.jsonl"
-            case EvaluationCategory.NL2AL:
-                return get_config().paths.dataset_dir / "nl2al.jsonl"
             case EvaluationCategory.DATA_QUERY:
                 return get_config().paths.dataset_dir / "dataquery.jsonl"
             case EvaluationCategory.EXT_REQUEST_IMPLEMENT:
@@ -260,7 +209,7 @@ class EvaluationCategory(StrEnum):
 
     @property
     def entry_class(self) -> type[BaseDatasetEntry]:
-        from bcbench.dataset import BugFixEntry, CodeReviewEntry, DataQueryEntry, ExtRequestImplementEntry, ExtRequestTriageEntry, NL2ALEntry, TestGenEntry
+        from bcbench.dataset import BugFixEntry, CodeReviewEntry, DataQueryEntry, ExtRequestImplementEntry, ExtRequestTriageEntry, TestGenEntry
 
         if (definition := self.definition) is not None:
             return definition.base_entry_type
@@ -272,8 +221,6 @@ class EvaluationCategory(StrEnum):
                 return TestGenEntry
             case EvaluationCategory.CODE_REVIEW:
                 return CodeReviewEntry
-            case EvaluationCategory.NL2AL:
-                return NL2ALEntry
             case EvaluationCategory.DATA_QUERY:
                 return DataQueryEntry
             case EvaluationCategory.EXT_REQUEST_IMPLEMENT:
@@ -300,8 +247,6 @@ class EvaluationCategory(StrEnum):
                 return TestGenerationResult
             case EvaluationCategory.CODE_REVIEW:
                 return CodeReviewResult
-            case EvaluationCategory.NL2AL:
-                return JudgeBasedEvaluationResult
             case EvaluationCategory.DATA_QUERY:
                 return ExecutionBasedEvaluationResult
             case EvaluationCategory.EXT_REQUEST_IMPLEMENT:
@@ -327,8 +272,6 @@ class EvaluationCategory(StrEnum):
                 return ExecutionBasedEvaluationResultSummary
             case EvaluationCategory.CODE_REVIEW:
                 return CodeReviewResultSummary
-            case EvaluationCategory.NL2AL:
-                return JudgeBasedEvaluationResultSummary
             case EvaluationCategory.DATA_QUERY:
                 return ExecutionBasedEvaluationResultSummary
             case EvaluationCategory.EXT_REQUEST_IMPLEMENT:
@@ -353,8 +296,6 @@ class EvaluationCategory(StrEnum):
                 return ExecutionBasedLeaderboardAggregate
             case EvaluationCategory.CODE_REVIEW:
                 return CodeReviewLeaderboardAggregate
-            case EvaluationCategory.NL2AL:
-                return JudgeBasedLeaderboardAggregate
             case EvaluationCategory.DATA_QUERY:
                 return ExecutionBasedLeaderboardAggregate
             case EvaluationCategory.EXT_REQUEST_IMPLEMENT:
@@ -372,7 +313,6 @@ class EvaluationCategory(StrEnum):
             DataQueryPipeline,
             ExtRequestImplementPipeline,
             ExtRequestTriagePipeline,
-            NL2ALPipeline,
             TestGenerationPipeline,
         )
 
@@ -386,8 +326,6 @@ class EvaluationCategory(StrEnum):
                 return TestGenerationPipeline(agent_config.prompt.test_generation_input)
             case EvaluationCategory.CODE_REVIEW:
                 return CodeReviewPipeline()
-            case EvaluationCategory.NL2AL:
-                return NL2ALPipeline()
             case EvaluationCategory.DATA_QUERY:
                 return DataQueryPipeline()
             case EvaluationCategory.EXT_REQUEST_IMPLEMENT:
@@ -417,7 +355,7 @@ class EvaluationCategory(StrEnum):
                 return None
             case EvaluationCategory.CODE_REVIEW:
                 return judge.code_review_model
-            case EvaluationCategory.NL2AL | EvaluationCategory.EXT_REQUEST_IMPLEMENT | EvaluationCategory.EXT_REQUEST_TRIAGE:
+            case EvaluationCategory.EXT_REQUEST_IMPLEMENT | EvaluationCategory.EXT_REQUEST_TRIAGE:
                 return judge.lm_checklist_model
 
         raise ValueError(f"Unknown evaluation category: {self}")
@@ -439,8 +377,6 @@ class EvaluationCategory(StrEnum):
                 return ["resolution_rate", "build_rate", "pre_patch_failed_rate", "post_patch_passed_rate"]
             case EvaluationCategory.CODE_REVIEW:
                 return ["precision_score", "recall_score", "f1_score", "valid_review_output"]
-            case EvaluationCategory.NL2AL:
-                return ["lm_checklist"]
             case EvaluationCategory.DATA_QUERY:
                 return ["resolution_rate", "build_rate"]
             case EvaluationCategory.EXT_REQUEST_IMPLEMENT:
@@ -461,7 +397,7 @@ class EvaluationCategory(StrEnum):
                 return "ResolutionRate"
             case EvaluationCategory.CODE_REVIEW:
                 return "F1Score"
-            case EvaluationCategory.NL2AL | EvaluationCategory.EXT_REQUEST_IMPLEMENT | EvaluationCategory.EXT_REQUEST_TRIAGE:
+            case EvaluationCategory.EXT_REQUEST_IMPLEMENT | EvaluationCategory.EXT_REQUEST_TRIAGE:
                 return "test_passed"
             case EvaluationCategory.DATA_QUERY:
                 return "ResolutionRate"
@@ -477,7 +413,7 @@ class EvaluationCategory(StrEnum):
         match self:
             case EvaluationCategory.BUG_FIX | EvaluationCategory.TEST_GENERATION | EvaluationCategory.DATA_QUERY:
                 return True
-            case EvaluationCategory.CODE_REVIEW | EvaluationCategory.NL2AL | EvaluationCategory.EXT_REQUEST_IMPLEMENT | EvaluationCategory.EXT_REQUEST_TRIAGE:
+            case EvaluationCategory.CODE_REVIEW | EvaluationCategory.EXT_REQUEST_IMPLEMENT | EvaluationCategory.EXT_REQUEST_TRIAGE:
                 return False
 
         raise ValueError(f"Unknown evaluation category: {self}")
@@ -492,14 +428,7 @@ class EvaluationCategory(StrEnum):
         match self:
             case EvaluationCategory.DATA_QUERY:
                 return False
-            case (
-                EvaluationCategory.BUG_FIX
-                | EvaluationCategory.TEST_GENERATION
-                | EvaluationCategory.CODE_REVIEW
-                | EvaluationCategory.NL2AL
-                | EvaluationCategory.EXT_REQUEST_IMPLEMENT
-                | EvaluationCategory.EXT_REQUEST_TRIAGE
-            ):
+            case EvaluationCategory.BUG_FIX | EvaluationCategory.TEST_GENERATION | EvaluationCategory.CODE_REVIEW | EvaluationCategory.EXT_REQUEST_IMPLEMENT | EvaluationCategory.EXT_REQUEST_TRIAGE:
                 return True
 
         raise ValueError(f"Unknown evaluation category: {self}")
@@ -587,9 +516,8 @@ class AgentConfig(BaseModel):
     # entry may point at a path that only exists on another machine.
     plugins: tuple[dict[str, object], ...] = ()
     mcp: McpConfig = Field(default_factory=McpConfig)
-    # Declared so typos in agent sections are rejected; their contents are validated by `JudgeConfig` and the pr-review agent
+    # Declared so typos in agent sections are rejected; validated by `JudgeConfig`.
     judges: dict[str, object] = Field(default_factory=dict)
-    pr_review: dict[str, object] = Field(default_factory=dict)
 
     @classmethod
     def from_file(cls, path: Path) -> AgentConfig:

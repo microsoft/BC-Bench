@@ -3,15 +3,13 @@
 import json
 from types import SimpleNamespace
 from typing import Any
-from unittest.mock import PropertyMock, patch
+from unittest.mock import patch
 
 import click
 import pytest
 import typer
 from bcbench_core.agent.metrics import AgentMetrics
 from bcbench_core.ci import AzurePipelines
-from bcbench_core.exceptions import AgentError
-from typer.main import get_command
 from typer.testing import CliRunner
 
 from bcbench.cli import app
@@ -24,7 +22,6 @@ from tests.conftest import (
     create_bugfix_result,
     create_dataset_entry,
     create_dataset_file,
-    create_nl2al_entry,
     create_test_entry,
 )
 
@@ -102,82 +99,15 @@ def sample_results_directory(tmp_path, sample_dataset_file_for_cli):
     return tmp_path, run_id, sample_dataset_file_for_cli
 
 
-@pytest.mark.parametrize(("llm_model", "expected_model"), [("gpt-5.2-prod", "gpt-5.2-prod"), (None, "external-command")])
-def test_evaluate_bcal_records_model(tmp_path, llm_model, expected_model):
-    entry = create_nl2al_entry()
-    captured = {}
-
-    class EntryClass:
-        @staticmethod
-        def load(_dataset_path, entry_id: str):
-            assert entry_id == entry.instance_id
-            return [entry]
-
-    class Pipeline:
-        def execute(self, context, _harness):
-            captured["context"] = context
-
-    with (
-        patch.object(EvaluationCategory, "dataset_path", return_value=tmp_path / "nl2al.jsonl"),
-        patch.object(EvaluationCategory, "entry_class", new_callable=PropertyMock, return_value=EntryClass),
-        patch.object(evaluate_commands, "NL2ALPipeline", return_value=Pipeline()),
-        patch("bcbench.agent.bcal.agent.get_bcal_version", return_value="18.0.1.2-beta"),
-    ):
-        evaluate_commands.evaluate_bcal(
-            entry_id=entry.instance_id,
-            repo_path=tmp_path / "repo",
-            output_dir=tmp_path / "results",
-            run_id="bcal-run",
-            llm_command=" python bridge.py ",
-            llm_model=llm_model,
-        )
-
-    assert captured["context"].agent.model == expected_model
-    assert captured["context"].agent.version == "18.0.1.2-beta"
-
-
 def _option_names(command: click.Command) -> set[str]:
     return {option for parameter in command.params if isinstance(parameter, click.Option) for option in (*parameter.opts, *parameter.secondary_opts)}
 
 
-def test_evaluate_bcal_preserves_failure_transcript(tmp_path):
-    entry = create_nl2al_entry()
-    error = AgentError("agent failed", transcript={"trace": ["failure evidence"]})
-
-    with (
-        patch.object(EvaluationCategory, "dataset_path", return_value=tmp_path / "nl2al.jsonl"),
-        patch.object(EvaluationCategory, "entry_class", new_callable=PropertyMock) as entry_class,
-        patch.object(evaluate_commands.NL2ALPipeline, "execute", side_effect=error),
-        patch("bcbench.agent.bcal.agent.get_bcal_version", return_value="18.0.1.2-beta"),
-    ):
-        entry_class.return_value.load.return_value = [entry]
-        with pytest.raises(typer.Exit) as raised:
-            evaluate_commands.evaluate_bcal(
-                entry_id=entry.instance_id,
-                repo_path=tmp_path / "repo",
-                output_dir=tmp_path / "results",
-                run_id="bcal-run",
-                llm_command="python bridge.py",
-                llm_model=None,
-            )
-
-    assert raised.value.__cause__ is error
-    result_file = tmp_path / "results" / "bcal-run" / f"{entry.instance_id}.jsonl"
-    payload = json.loads(result_file.read_text(encoding="utf-8"))
-    assert payload["error_message"] == "agent failed"
-    assert payload["transcript"] == error.transcript
-
-
-@pytest.mark.parametrize("command_group", ["run", "evaluate"])
-def test_bcal_commands_only_expose_external_command_options(command_group):
-    root = get_command(app)
-    assert isinstance(root, click.Group)
-    group = root.commands[command_group]
-    assert isinstance(group, click.Group)
-    options = _option_names(group.commands["bcal"])
-
-    assert {"--llm-command", "--llm-model"} <= options
-    assert options.isdisjoint({"--backend", "--endpoint", "--deployment"})
+@pytest.mark.parametrize("args", [["run", "bcal"], ["evaluate", "bcal"], ["run", "pr-review"], ["evaluate", "pr-review"], ["harms"]])
+def test_retired_commands_are_not_available(args):
+    result = runner.invoke(app, args)
+    assert result.exit_code == 2
+    assert f"No such command '{args[-1]}'" in result.output
 
 
 @pytest.fixture
@@ -363,7 +293,6 @@ def test_result_summarize_creates_all_outputs(sample_results_directory, problem_
         patch.object(EvaluationCategory, "dataset_path", return_value=dataset_path),
         patch("bcbench.agent.copilot.agent.get_copilot_version", side_effect=AssertionError("Must use artifact version")),
         patch("bcbench.agent.claude.agent.get_claude_version", side_effect=AssertionError("Must use artifact version")),
-        patch("bcbench.agent.pr_review.agent.get_pr_review_version", side_effect=AssertionError("Must use artifact version")),
     ):
         result = runner.invoke(
             app,
