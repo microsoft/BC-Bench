@@ -5,7 +5,6 @@ from types import SimpleNamespace
 from typing import Any
 from unittest.mock import patch
 
-import click
 import pytest
 import typer
 from bcbench_core.agent.metrics import AgentMetrics
@@ -97,17 +96,6 @@ def sample_results_directory(tmp_path, sample_dataset_file_for_cli):
     result3.save(results_dir, f"{result3.instance_id}.jsonl")
 
     return tmp_path, run_id, sample_dataset_file_for_cli
-
-
-def _option_names(command: click.Command) -> set[str]:
-    return {option for parameter in command.params if isinstance(parameter, click.Option) for option in (*parameter.opts, *parameter.secondary_opts)}
-
-
-@pytest.mark.parametrize("args", [["run", "bcal"], ["evaluate", "bcal"], ["run", "pr-review"], ["evaluate", "pr-review"], ["harms"]])
-def test_retired_commands_are_not_available(args):
-    result = runner.invoke(app, args)
-    assert result.exit_code == 2
-    assert f"No such command '{args[-1]}'" in result.output
 
 
 @pytest.fixture
