@@ -6,9 +6,12 @@
     {% assign known_runner = true %}
   {% endif %}
 {% endif %}
-{% assign baseline = true %}
-{% if exp.is_experiment or exp.custom_instructions or exp.skills_enabled or exp.custom_agent or exp.al_lsp_enabled or exp.mcp_servers.size > 0 or plugin_count > 0 %}
-  {% assign baseline = false %}
+{% assign baseline = row.baseline %}
+{% if baseline == nil %}
+  {% assign baseline = true %}
+  {% if exp.is_experiment or exp.custom_instructions or exp.skills_enabled or exp.custom_agent or exp.al_lsp_enabled or exp.mcp_servers.size > 0 or plugin_count > 0 %}
+    {% assign baseline = false %}
+  {% endif %}
 {% endif %}
 <th scope="row">
   {{ row.model | escape }}
@@ -53,6 +56,15 @@
   {% endfor %}
   {% if on %}
     {% if plugin_count > 1 %}<small>Multiple plugins</small>{% endif %}
+    {% assign change = row.bcquality_macro_f1_change %}
+    {% if change.mean != nil and change.ci_low != nil and change.ci_high != nil and row.num_runs > 1 %}
+      <small><strong>Macro F1 vs. baseline</strong><br>
+        {% if change.mean > 0 %}+{% endif %}{{ change.mean | times: 100.0 | round: 1 }} pp<br>
+        95% CI: {{ change.ci_low | times: 100.0 | round: 1 }} to {{ change.ci_high | times: 100.0 | round: 1 }} pp
+      </small>
+    {% else %}
+      <small>Insufficient data for a paired comparison</small>
+    {% endif %}
   {% elsif row.agent_name == "BC PR Review" %}
     Built in<small>Revision unknown</small>
   {% elsif plugin_count > 0 %}

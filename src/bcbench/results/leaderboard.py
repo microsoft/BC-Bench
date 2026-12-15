@@ -9,8 +9,9 @@ from typing import Any, override
 from bcbench_core.agent.experiment import ExperimentConfiguration
 from bcbench_core.scoring import pass_hat_k
 from bcbench_core.stats import bootstrap_ci
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, computed_field, field_validator
 
+from bcbench.results.review_comparison import ComparisonKey, PairedEffect, comparison_key, is_baseline, paired_macro_f1
 from bcbench.results.summary import EvaluationResultSummary, ExecutionBasedEvaluationResultSummary
 from bcbench.types import EvaluationCategory
 
@@ -78,6 +79,11 @@ class LeaderboardAggregate(BaseModel, ABC):
         return cls(**cls._base_fields(runs))
 
     @classmethod
+    def from_group(cls, group: Sequence[EvaluationResultSummary], all_runs: Sequence[EvaluationResultSummary]) -> "LeaderboardAggregate":
+        """Build one row, allowing categories to compare it with other groups."""
+        return cls.from_runs(group)
+
+    @classmethod
     def from_json(cls, payload: dict[str, Any]) -> "LeaderboardAggregate":
         category = EvaluationCategory(payload["category"])
         return category.aggregate_class.model_validate(payload)
@@ -134,10 +140,17 @@ class JudgeBasedLeaderboardAggregate(LeaderboardAggregate):
         return {**super()._base_fields(runs), "judge_model": first_run.judge_model}
 
 
+class PairedMacroF1(BaseModel):
+    mean: float
+    ci_low: float
+    ci_high: float
+
+
 class CodeReviewLeaderboardAggregate(JudgeBasedLeaderboardAggregate):
     """Aggregate for the code-review category: mean F1 across runs with bootstrap CI."""
 
     task_set_id: str | None = None
+    bcquality_macro_f1_change: PairedMacroF1 | None = None
     f1: float = 0.0
     f1_ci_low: float | None = None
     f1_ci_high: float | None = None
@@ -159,6 +172,33 @@ class CodeReviewLeaderboardAggregate(JudgeBasedLeaderboardAggregate):
     average_completion_tokens: float | None = None
     average_total_tokens: float | None = None
     average_ai_credits: float | None = None
+
+    @computed_field
+    @property
+    def baseline(self) -> bool:
+        return is_baseline(self.experiment)
+
+    @classmethod
+    @override
+    def from_group(cls, group: Sequence[EvaluationResultSummary], all_runs: Sequence[EvaluationResultSummary]) -> "CodeReviewLeaderboardAggregate":
+        from bcbench.results.codereview import CodeReviewResultSummary
+
+        row: CodeReviewLeaderboardAggregate = cls.from_runs(group)
+        if row.baseline or row.num_runs < 2 or not row.experiment or not row.experiment.plugins:
+            return row
+
+        on: list[CodeReviewResultSummary] = [run for run in group if isinstance(run, CodeReviewResultSummary)]
+        key: ComparisonKey | None = comparison_key(on[0])
+        if key is None:
+            return row
+        off: list[CodeReviewResultSummary] = [
+            run for run in all_runs if isinstance(run, CodeReviewResultSummary) and run.model == row.model and is_baseline(run.experiment) and comparison_key(run) == key
+        ]
+        effect: PairedEffect | None = paired_macro_f1(off, on)
+        if effect is None or effect.ci_low is None or effect.ci_high is None:
+            return row
+        change: PairedMacroF1 = PairedMacroF1(mean=effect.mean, ci_low=effect.ci_low, ci_high=effect.ci_high)
+        return row.model_copy(update={"bcquality_macro_f1_change": change})
 
     @classmethod
     @override

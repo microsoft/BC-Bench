@@ -1,10 +1,12 @@
 import json
 
+import pytest
+from bcbench_core.agent.experiment import ExperimentConfiguration
 from bcbench_core.agent.metrics import AgentMetrics
 
 from bcbench.commands.result import _rebuild_aggregates
 from bcbench.results.codereview import CodeReviewResultSummary
-from bcbench.results.leaderboard import CodeReviewLeaderboardAggregate
+from bcbench.results.leaderboard import CodeReviewLeaderboardAggregate, Leaderboard
 from tests.conftest import create_codereview_result
 
 
@@ -84,6 +86,47 @@ def test_review_leaderboard_groups_by_task_set_not_order_or_scores() -> None:
     assert different.task_set_id is not None
     assert first.task_set_id != different.task_set_id
     assert incomplete.task_set_id is None
+
+
+def _review_runs(*, plugin: bool) -> list[CodeReviewResultSummary]:
+    summary = CodeReviewResultSummary.from_results([create_codereview_result()], run_id="run")
+    experiment = ExperimentConfiguration(plugins=[f"BCQuality@{'a' * 40}"]) if plugin else ExperimentConfiguration()
+    scores = {"a": 1, "b": 0.2, "c": 0.3} if plugin else {"a": 0, "b": 0.5, "c": 0.1}
+    return [summary.model_copy(update={"github_run_id": f"{plugin}-{i}", "experiment": experiment, "total": 3, "instance_results": scores}) for i in range(2)]
+
+
+def test_review_page_uses_the_labelled_baseline_and_publishes_a_paired_interval() -> None:
+    runs = [*_review_runs(plugin=True), *_review_runs(plugin=False)]
+    board = Leaderboard(runs=runs, aggregate=_rebuild_aggregates(runs))
+    on, off = board.to_dict()["aggregate"]
+
+    assert off["baseline"] is True
+    assert off["bcquality_macro_f1_change"] is None
+    assert on["baseline"] is False
+    change = on["bcquality_macro_f1_change"]
+    assert change["mean"] == pytest.approx(0.3)
+    assert change["ci_low"] < change["mean"] < change["ci_high"]
+    assert Leaderboard.model_validate(board.to_dict()).to_dict() == board.to_dict()
+
+
+@pytest.mark.parametrize("case", ["missing", "single", "no_interval", "legacy", "wrong_model"])
+def test_review_page_withholds_unsupported_effects_but_keeps_absolute_scores(case: str) -> None:
+    on, off = _review_runs(plugin=True), _review_runs(plugin=False)
+    if case == "missing":
+        off = []
+    elif case == "single":
+        on, off = on[:1], off[:1]
+    elif case == "no_interval":
+        off = [run.model_copy(update={"instance_results": on[0].instance_results}) for run in off]
+    elif case == "legacy":
+        off = [run.model_copy(update={"instance_results": {}}) for run in off]
+    elif case == "wrong_model":
+        off = [run.model_copy(update={"model": "different"}) for run in off]
+
+    row = _rebuild_aggregates([*on, *off])[0]
+    assert isinstance(row, CodeReviewLeaderboardAggregate)
+    assert row.macro_f1 == 0.5
+    assert row.bcquality_macro_f1_change is None
 
 
 def test_github_summary_renders_only_public_performance_metrics() -> None:

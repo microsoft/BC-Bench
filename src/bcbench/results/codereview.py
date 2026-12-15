@@ -1,5 +1,3 @@
-import hashlib
-import json
 from collections.abc import Sequence
 from typing import NamedTuple, Self, override
 
@@ -14,6 +12,7 @@ from scipy.optimize import linear_sum_assignment
 
 from bcbench.dataset import BaseDatasetEntry, ReviewComment
 from bcbench.results.base import BaseEvaluationResult, JudgeScoredEvaluationResult
+from bcbench.results.review_comparison import task_set_id
 from bcbench.results.summary import JudgeBasedEvaluationResultSummary
 from bcbench.types import EvaluationContext
 
@@ -310,9 +309,7 @@ class CodeReviewResultSummary(JudgeBasedEvaluationResultSummary):
 
     @property
     def task_set_id(self) -> str | None:
-        if not self.instance_results or len(self.instance_results) != self.total:
-            return None
-        return hashlib.sha256(json.dumps(sorted(self.instance_results)).encode()).hexdigest()
+        return task_set_id(self.instance_results, self.total)
 
     @override
     def combination_key(self) -> tuple[str | None, ...]:

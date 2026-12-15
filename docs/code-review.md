@@ -42,7 +42,7 @@ How well does a reviewer find expected issues in a Business Central (AL) pull re
 
 Compare rows **within a table**. For a given quality target, look for lower AI credits and elapsed time. Both are averages over available measurements, not totals. **—** means unavailable, not zero.
 
-Ranges are 95% confidence intervals for **individual scores**, not for the effect of BCQuality. Measuring that effect requires comparing the same tasks with and without the plugin, not subtracting two leaderboard scores.
+Ranges under F1 scores are 95% confidence intervals for those scores. **Macro F1 vs. baseline** shows the separate, task-paired difference in percentage points (pp) when available. [How to read the difference](#reading-the-comparisons)
 
 {% assign rows = site.data.code-review.aggregate %}
 {% if rows.size > 0 %}
@@ -130,6 +130,7 @@ No review results have been published yet.
 
 ### Reading the comparisons
 
+- **Macro F1 vs. baseline** compares the same model with and without a pinned BCQuality plugin. We require matching recorded settings and task IDs, equal numbers of complete, valid runs (at least two per setup), and an estimable interval. We average each task's F1 across repeats for each setup, subtract the baseline, then resample those task differences for a 95% interval. This reflects variation across tasks, **not** uncertainty from rerunning the model. An interval spanning zero is consistent with no change.
 - **Baseline** means the reviewer's default setup. The retired BC PR Review harness used BCQuality internally. Its baseline is not a plugin-off control. Older runs may lack reviewer or plugin metadata.
 - **Experiment** means a changed setup. The BCQuality column shows the recorded plugin revision when available.
 - **Inline knowledge (pre-#8700)** means the review checklists BCApps shipped before adopting BCQuality, supplied as custom instructions in the 0.6.1 and 0.7.1 experiments. This was not a BCQuality plugin run.
