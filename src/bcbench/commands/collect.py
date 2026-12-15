@@ -21,19 +21,18 @@ def collect_gh(
         str,
         typer.Option("--environment-setup-version", help="BC environment version to record on the entry (e.g. 28.0)"),
     ],
-    output: Annotated[Path, typer.Option(help="Path to output dataset file")] = _config.paths.dataset_dir / "bcbench.jsonl",
+    output: Annotated[Path, typer.Option(help="JSONL file to append the bug-fix entry to")] = _config.paths.dataset_dir / "bcbench.jsonl",
     repo: Annotated[str, typer.Option(help="GitHub repository in OWNER/REPO format")] = "microsoft/BCApps",
 ) -> None:
     """
-    Collect dataset entry from a GitHub pull request.
+    Collect a bug-fix dataset entry from a GitHub pull request.
 
-    Example usage:
+    The default dataset (bcbench.jsonl) is shared by bug-fix and test-generation.
+    Use collect screen to check a candidate PR before collecting it.
 
-    # Collect from default repo (microsoft/BCApps)
-    bcbench collect gh 12345 --environment-setup-version 28.0
+    Example: uv run bcbench collect gh 12345 --environment-setup-version 28.0
 
-    # Collect from custom repo
-    bcbench collect gh 12345 --repo microsoft/AL --environment-setup-version 28.0
+    Use --repo OWNER/REPO to collect from a repository other than microsoft/BCApps.
     """
     collect_gh_entry(pr_number=pr_number, output=output, repo=repo, environment_setup_version=environment_setup_version)
 
@@ -99,7 +98,7 @@ def screen(
     repo: Annotated[str, typer.Option(help="GitHub repository in OWNER/REPO format")] = "microsoft/BCApps",
 ) -> None:
     """
-    Screen a GitHub PR as a dataset candidate for Bug-Fixing.
+    Screen a GitHub pull request as a bug-fix dataset candidate.
 
     Checks that the PR meets the minimum automated requirements for inclusion:
     - At least 2 project paths (fix project + test project)
