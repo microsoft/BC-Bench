@@ -2,12 +2,13 @@
 parameters:
 - name: category
   type: string
+# Dataset validation still passes test_run and defaults to listing the full dataset.
 - name: test_run
   type: boolean
   default: false
-- name: review_suite
+- name: entries
   type: string
-  default: default
+  default: full
 
 jobs:
 - job: list_entries
@@ -17,9 +18,9 @@ jobs:
 
   - bash: |
       uv run bcbench dataset list --category "${{ parameters.category }}" --step-output entries \
-        ${{ iif(parameters.test_run, '--test-run', '') }} ${{ iif(eq(parameters.review_suite, 'default'), '', '--review-suite="$REVIEW_SUITE"') }}
+        ${{ iif(or(parameters.test_run, eq(parameters.entries, 'test')), '--test-run', '') }} ${{ iif(in(parameters.entries, 'test', 'full'), '', '--review-suite="$ENTRIES"') }}
     env:
-      REVIEW_SUITE: ${{ parameters.review_suite }}
+      ENTRIES: ${{ parameters.entries }}
     name: dataset
     displayName: List ${{ parameters.category }} entries
     workingDirectory: $(Build.SourcesDirectory)

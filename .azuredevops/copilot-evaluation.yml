@@ -22,16 +22,13 @@ parameters:
   - claude-opus-5.5
   - claude-sonnet-5.5
   - mai-code-2
-- name: test_run
-  displayName: Test run (a few random entries; scores are not uploaded)
-  type: boolean
-  default: true
-- name: review_suite
-  displayName: Code-review suite (uncheck Test run for named suites; no upload)
+- name: entries
+  displayName: Entries (test = random sample; named suites require code-review; only full uploads)
   type: string
-  default: default
+  default: test
   values:
-  - default
+  - test
+  - full
   - canary-v1
   - functional-v1
   - functional-v1:upgrade/enum-values-additive-at-end
@@ -95,14 +92,13 @@ extends:
   parameters:
     stages:
     - stage: evaluate
-      displayName: Copilot ${{ parameters.model }} on ${{ parameters.category }}${{ iif(parameters.bcquality, ' with BCQuality', '') }}${{ iif(parameters.test_run, ' (test run)', '') }}
+      displayName: Copilot ${{ parameters.model }} on ${{ parameters.category }}${{ iif(parameters.bcquality, ' with BCQuality', '') }} (${{ parameters.entries }})
       jobs:
       - template: /.azuredevops/templates/copilot-evaluation-jobs.yml@self
         parameters:
           category: ${{ parameters.category }}
           model: ${{ parameters.model }}
-          test_run: ${{ parameters.test_run }}
-          review_suite: ${{ parameters.review_suite }}
+          entries: ${{ parameters.entries }}
           bcquality: ${{ iif(parameters.bcquality, parameters.bcquality_revision, '') }}
           al_mcp: ${{ parameters.al_mcp }}
           al_lsp: ${{ parameters.al_lsp }}

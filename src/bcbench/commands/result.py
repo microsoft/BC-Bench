@@ -83,7 +83,9 @@ def result_summarize(
 
     summary = EvaluationResultSummary.from_results(results, run_id=run_id)
 
-    if isinstance(_config.env.ci, GitHubActions):
+    if suite is not None and not suite.recall_defined:
+        print(f"{suite.name}: clean controls only; recall is undefined. Incorrect comments: {summary.to_dict()['incorrect_comment_count']}")
+    elif isinstance(_config.env.ci, GitHubActions):
         create_github_job_summary(results, summary)
     else:
         create_console_summary(results, summary)
@@ -92,7 +94,11 @@ def result_summarize(
         summary.save(run_dir, summary_output or "evaluation_summary.json")
     else:
         output = run_dir / (summary_output or "review_suite_summary.json")
-        payload = {"review_suite": suite.model_dump(mode="json"), "summary": summary.to_dict()}
+        metrics = summary.to_dict()
+        if not suite.recall_defined:
+            for key in ("recall", "macro_recall", "f1", "macro_f1", "f_beta_05", "macro_f_beta_05", "f_beta_2", "macro_f_beta_2"):
+                metrics[key] = None
+        payload = {"review_suite": suite.model_dump(mode="json"), "summary": metrics}
         output.write_text(json.dumps(payload, indent=4), encoding="utf-8")
         logger.info("Saved %s summary to %s", suite.name, output)
 

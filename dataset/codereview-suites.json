@@ -1,21 +1,30 @@
 {
-  "canary-v1": [
-    "synthetic__upgrade-007",
-    "synthetic__events-ishandled-added-to-shipped-event-01",
-    "synthetic__upgrade-clean-05",
-    "synthetic__error-clean-01"
-  ],
-  "functional-v1": [
-    "synthetic__upgrade-007",
-    "synthetic__upgrade-clean-05",
-    "synthetic__obsolete-clean-01"
-  ],
-  "quality-v1": [
-    "synthetic__upgrade-007",
-    "synthetic__events-ishandled-added-to-shipped-event-01",
-    "synthetic__breaking-scope-creep-unrelated-api-01",
-    "synthetic__upgrade-clean-05",
-    "synthetic__error-clean-01",
-    "synthetic__perf-clean-01"
-  ]
+  "canary-v1": {
+    "content_sha256": "7e30839f9ceb388605282028733287dd4d2ee4a120ee3ce1a5f0623479826be3",
+    "instance_ids": [
+      "synthetic__upgrade-007",
+      "synthetic__events-ishandled-added-to-shipped-event-01",
+      "synthetic__upgrade-clean-05",
+      "synthetic__error-clean-01"
+    ]
+  },
+  "functional-v1": {
+    "content_sha256": "286c54c9f0758f29f2222b6d0ae2747379b19f7437a93bdb703b8ce1b8f2f89f",
+    "instance_ids": [
+      "synthetic__upgrade-007",
+      "synthetic__upgrade-clean-05",
+      "synthetic__obsolete-clean-01"
+    ]
+  },
+  "quality-v1": {
+    "content_sha256": "71d41703164c361d2c50de31c54f51d93f7729ecfafa88612c2bb292d65a4aef",
+    "instance_ids": [
+      "synthetic__upgrade-007",
+      "synthetic__events-ishandled-added-to-shipped-event-01",
+      "synthetic__breaking-scope-creep-unrelated-api-01",
+      "synthetic__upgrade-clean-05",
+      "synthetic__error-clean-01",
+      "synthetic__perf-clean-01"
+    ]
+  }
 }

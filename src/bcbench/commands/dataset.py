@@ -36,6 +36,10 @@ def list_entries(
     entry_ids: list[str]
     if suite := resolve_review_suite(category, review_suite):
         print(f"Code-review suite: {suite.name} ({suite.content_sha256})")
+        if not suite.recall_defined:
+            print("Clean controls only; recall is undefined.")
+        if ":" in suite.name and not suite.article_effect_eligible:
+            print("Diagnostic only: no verified positive and clean pair for this article.")
         entry_ids = list(suite.instance_ids)
     elif modified_only:
         import subprocess
