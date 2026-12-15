@@ -1,18 +1,24 @@
 import json
+import re
+from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
 
 from bcbench.analysis.codereview_adjudication import (
     AdjudicationLabel,
+    Adjudicator,
+    AdjudicatorKind,
     CommentAdjudication,
+    GoldRef,
     breakdown_unmatched,
     comment_fingerprint,
     gold_fingerprint,
     load_adjudication_ledger,
+    promotion_candidates,
     total_breakdown,
 )
-from bcbench.dataset.codereview import ReviewComment
+from bcbench.dataset.codereview import ReviewComment, Severity
 from bcbench.evaluate.codereview_judge_calibration import _load_calibration_cases
 from bcbench.results.codereview import assign_comment_matches
 from tests.conftest import create_codereview_result
@@ -24,6 +30,9 @@ GENERATED = [
     ReviewComment(file="a.al", line_start=40, body="a claim the source contradicts"),
     ReviewComment(file="a.al", line_start=50, body="never adjudicated"),
 ]
+FIRST = Adjudicator(kind=AdjudicatorKind.MODEL, id="model-a", lab="lab-a")
+SECOND = Adjudicator(kind=AdjudicatorKind.MODEL, id="model-b", lab="lab-b")
+PACKET = "3" * 64
 
 
 def _result():
@@ -36,9 +45,9 @@ def _record(comment: ReviewComment, label: AdjudicationLabel, *, gold: str | Non
         "gold_fingerprint": gold or gold_fingerprint(EXPECTED, []),
         "comment_fingerprint": comment_fingerprint(comment),
         "label": label,
-        "blinded": True,
-        "adjudicator": "reviewer-a",
-        "second_check": "reviewer-b",
+        "adjudicator": FIRST,
+        "blind_packet_sha256": PACKET,
+        "second_check": SECOND,
         "source_ref": "abc123:src/a.al:30",
     }
     return CommentAdjudication.model_validate(fields | overrides)
@@ -55,14 +64,29 @@ class TestBreakdown:
     def test_labels_unmatched_comments_without_changing_official_scores(self):
         result = _result()
         scores_before = result.category_metrics
-        ledger = _ledger(_record(GENERATED[1], AdjudicationLabel.ACTIONABLE_EXTRA), _record(GENERATED[2], AdjudicationLabel.INCORRECT))
+        ledger = _ledger(_record(GENERATED[1], AdjudicationLabel.ACTIONABLE_EXTRA, human_signoff="reviewer"), _record(GENERATED[2], AdjudicationLabel.INCORRECT))
 
         breakdown = breakdown_unmatched(result, [1, 2, 3], ledger)
 
         assert (breakdown.matched, breakdown.benchmark_unmatched) == (1, 3)
         assert breakdown.labels == {AdjudicationLabel.ACTIONABLE_EXTRA: 1, AdjudicationLabel.INCORRECT: 1}
-        assert (breakdown.adjudicated, breakdown.stale, breakdown.unreviewed) == (2, 0, 1)
+        assert (breakdown.adjudicated, breakdown.provisional, breakdown.stale, breakdown.unreviewed) == (2, 1, 0, 1)
         assert result.category_metrics == scores_before
+
+    def test_disputed_call_counts_as_unresolved_until_a_human_settles_it(self):
+        disputed = _record(GENERATED[2], AdjudicationLabel.INCORRECT, disputed=True)
+        settled = disputed.model_copy(update={"human_signoff": "reviewer"})
+
+        assert breakdown_unmatched(_result(), [1, 2, 3], _ledger(disputed)).labels == {AdjudicationLabel.UNRESOLVED: 1}
+        assert breakdown_unmatched(_result(), [1, 2, 3], _ledger(settled)).labels == {AdjudicationLabel.INCORRECT: 1}
+
+    def test_matcher_miss_is_its_own_label_and_must_reference_existing_gold(self):
+        miss = _record(GENERATED[1], AdjudicationLabel.MATCHER_MISS, source_ref=None, gold_ref=GoldRef(kind="expected", index=0))
+        dangling = miss.model_copy(update={"gold_ref": GoldRef(kind="ignored", index=0)})
+
+        assert breakdown_unmatched(_result(), [1, 2, 3], _ledger(miss)).labels == {AdjudicationLabel.MATCHER_MISS: 1}
+        with pytest.raises(ValueError, match="gold does not have"):
+            breakdown_unmatched(_result(), [1, 2, 3], _ledger(dangling))
 
     def test_label_made_against_other_gold_is_stale_not_reused(self):
         ledger = _ledger(_record(GENERATED[1], AdjudicationLabel.ACTIONABLE_EXTRA, gold="0" * 64))
@@ -71,9 +95,6 @@ class TestBreakdown:
 
         assert breakdown.labels == {}
         assert (breakdown.stale, breakdown.unreviewed) == (1, 2)
-
-    def test_gold_fingerprint_changes_when_a_comment_becomes_optional(self):
-        assert gold_fingerprint(EXPECTED, []) != gold_fingerprint([], EXPECTED)
 
     @pytest.mark.parametrize("indices", [[1, 2], [1, 2, 3, 3], [1, 2, 9]])
     def test_rejects_indices_that_disagree_with_the_official_unmatched_count(self, indices):
@@ -86,8 +107,22 @@ class TestBreakdown:
 
         total = total_breakdown([one, one])
 
-        assert (total.matched, total.benchmark_unmatched, total.unreviewed) == (2, 6, 4)
+        assert (total.matched, total.benchmark_unmatched, total.provisional, total.unreviewed) == (2, 6, 2, 4)
         assert total.labels == {AdjudicationLabel.ACTIONABLE_EXTRA: 2}
+
+
+class TestGoldFingerprint:
+    def test_changes_when_a_comment_becomes_optional_or_its_meaning_changes(self):
+        base = gold_fingerprint(EXPECTED, [])
+
+        assert gold_fingerprint([], EXPECTED) != base
+        assert gold_fingerprint([EXPECTED[0].model_copy(update={"severity": Severity.HIGH})], []) != base
+        assert gold_fingerprint([EXPECTED[0].model_copy(update={"body": "another defect"})], []) != base
+
+    def test_ignores_annotations_that_do_not_change_what_is_required(self):
+        annotated = EXPECTED[0].model_copy(update={"domain": "performance", "articles": ["performance/example-article"]})
+
+        assert gold_fingerprint([annotated], []) == gold_fingerprint(EXPECTED, [])
 
 
 class TestAdjudicationEvidence:
@@ -99,23 +134,56 @@ class TestAdjudicationEvidence:
     @pytest.mark.parametrize(
         ("overrides", "error"),
         [
-            ({"blinded": False}, "blinded"),
+            ({"blind_packet_sha256": None}, "blinded first pass"),
             ({"second_check": None}, "second_check"),
-            ({"second_check": "reviewer-a"}, "second_check"),
         ],
     )
-    def test_actionable_extra_needs_blinded_and_independent_checks(self, overrides, error):
+    def test_actionable_extra_needs_blinded_and_second_checks(self, overrides, error):
         with pytest.raises(ValidationError, match=error):
             _record(GENERATED[1], AdjudicationLabel.ACTIONABLE_EXTRA, **overrides)
 
-    def test_duplicate_must_name_the_comment_it_repeats(self):
+    @pytest.mark.parametrize(
+        "second",
+        [
+            FIRST,
+            Adjudicator(kind=AdjudicatorKind.MODEL, id="model-c", lab="lab-a"),
+        ],
+    )
+    def test_second_check_must_be_independent(self, second):
+        with pytest.raises(ValidationError, match="independent"):
+            _record(GENERATED[2], AdjudicationLabel.INCORRECT, second_check=second)
+
+    def test_human_or_other_lab_counts_as_independent(self):
+        human = Adjudicator(kind=AdjudicatorKind.HUMAN, id="reviewer")
+
+        assert _record(GENERATED[2], AdjudicationLabel.INCORRECT, second_check=human).second_check == human
+        assert _record(GENERATED[2], AdjudicationLabel.INCORRECT, adjudicator=human, second_check=FIRST).adjudicator == human
+
+    def test_model_adjudicator_needs_its_lab(self):
+        with pytest.raises(ValidationError, match="lab"):
+            Adjudicator(kind=AdjudicatorKind.MODEL, id="model-a")
+
+    def test_duplicate_and_matcher_miss_need_their_reference_and_nothing_else_may_carry_it(self):
         with pytest.raises(ValidationError, match="duplicate_of"):
             _record(GENERATED[2], AdjudicationLabel.DUPLICATE, source_ref=None)
         with pytest.raises(ValidationError, match="duplicate_of"):
             _record(GENERATED[2], AdjudicationLabel.INCORRECT, duplicate_of=comment_fingerprint(GENERATED[1]))
+        with pytest.raises(ValidationError, match="gold_ref"):
+            _record(GENERATED[1], AdjudicationLabel.MATCHER_MISS, source_ref=None)
+        with pytest.raises(ValidationError, match="gold_ref"):
+            _record(GENERATED[1], AdjudicationLabel.INCORRECT, gold_ref=GoldRef(kind="expected", index=0))
 
-    def test_unresolved_needs_no_source(self):
-        assert _record(GENERATED[3], AdjudicationLabel.UNRESOLVED, blinded=False, second_check=None, source_ref=None).label is AdjudicationLabel.UNRESOLVED
+    def test_unresolved_needs_no_source_or_second_check(self):
+        record = _record(GENERATED[3], AdjudicationLabel.UNRESOLVED, blind_packet_sha256=None, second_check=None, source_ref=None)
+
+        assert (record.label, record.provisional) == (AdjudicationLabel.UNRESOLVED, True)
+
+    def test_only_signed_off_undisputed_actionable_extras_are_promotion_candidates(self):
+        signed = _record(GENERATED[1], AdjudicationLabel.ACTIONABLE_EXTRA, human_signoff="reviewer")
+        unsigned = _record(GENERATED[2], AdjudicationLabel.ACTIONABLE_EXTRA)
+        disputed = _record(GENERATED[3], AdjudicationLabel.ACTIONABLE_EXTRA, human_signoff="reviewer", disputed=True)
+
+        assert promotion_candidates(_ledger(signed, unsigned, disputed)) == [signed]
 
     def test_ledger_is_append_only_per_gold(self, tmp_path):
         first = _record(GENERATED[1], AdjudicationLabel.ACTIONABLE_EXTRA)
@@ -129,6 +197,16 @@ class TestAdjudicationEvidence:
         path.write_text(f"{first.model_dump_json()}\n{relabel.model_dump_json()}\n", encoding="utf-8")
         with pytest.raises(ValueError, match="same gold"):
             load_adjudication_ledger(path)
+
+    def test_documented_synthetic_ledger_record_is_valid(self, tmp_path):
+        docs = (Path(__file__).parents[1] / "docs" / "code-review.md").read_text(encoding="utf-8")
+        blocks = re.findall(r"```json\n(.*?)\n```", docs, flags=re.DOTALL)
+        ledger = tmp_path / "ledger.jsonl"
+        ledger.write_text("\n".join(block for block in blocks if '"ledger_version"' in block) + "\n", encoding="utf-8")
+
+        records = [record for records in load_adjudication_ledger(ledger).values() for record in records]
+
+        assert [(record.label, record.provisional) for record in records] == [(AdjudicationLabel.ACTIONABLE_EXTRA, True)]
 
     def test_fingerprint_ignores_surrounding_whitespace_but_not_location(self):
         comment = ReviewComment(file="src/a.al", line_start=1, body="x")

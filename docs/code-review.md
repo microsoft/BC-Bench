@@ -180,15 +180,40 @@ Compares review-knowledge configurations for the same model (see the Baseline Le
 
 ## Analysing benchmark-unmatched comments
 
-An `incorrect` comment is one that matched no expected or ignored comment. That does not make it a verified false alarm: such comments can be real defects missing from the gold set, wrong claims, duplicates, remarks about how the synthetic entry is built, or true but non-actionable notes. `bcbench.analysis.codereview_adjudication` labels these comments from an adjudication ledger and reports the breakdown alongside the official scores, which it never changes.
+An `incorrect` comment is one that matched no expected or ignored comment. That does not make it a verified false alarm. It can be:
 
-- **Labels:** `actionable_extra`, `non_actionable`, `incorrect`, `duplicate`, `fixture_artifact` and `unresolved`. A comment with no record is `unreviewed`.
+- a real defect missing from the gold set;
+- a wrong claim;
+- a duplicate;
+- a remark about how the synthetic entry is built;
+- a true but non-actionable note;
+- a known gold finding the judge did not pair.
+
+`bcbench.analysis.codereview_adjudication` labels these comments from an adjudication ledger and reports the breakdown alongside the official scores, which it never changes.
+
+- **Labels:** `actionable_extra`, `matcher_miss`, `non_actionable`, `incorrect`, `duplicate`, `fixture_artifact` and `unresolved`. A comment with no record is `unreviewed`.
+- **The ledger is private and evaluator-owned.** It is a JSONL file kept outside this repository and outside anything a reviewer under test can see. It holds comment fingerprints, not comment text.
+- **Provenance:**
+  - Each record names its `adjudicator` (`human`, or `model` with its lab) and, optionally, a `second_check`. The second check must be independent: a different person, or a model from a different lab.
+  - A blinded first pass records `blind_packet_sha256`, the hash of what the adjudicator saw (diff, source and claim, but no model, arm, score, label or gold), so the blinding can be audited.
 - **Evidence:**
-  - `actionable_extra`, `incorrect` and `fixture_artifact` must cite source evidence.
-  - `actionable_extra` also needs a blinded first adjudication (no model, arm, score or gold) and an independent second check.
-- **Versioned gold:** each record carries a fingerprint of the gold it was made against. After any gold change, the old labels are reported as `stale` rather than reused. The ledger is append-only, so a label can't be rewritten for the same gold.
-- **No feedback into scoring:** labels never affect official scores or the gold. Turning an `actionable_extra` into an expected comment, or a comment that is neutral by design into an `ignored_comments` entry, is a separate, human-approved dataset change.
+  - `actionable_extra`, `incorrect` and `fixture_artifact` cite source evidence in `source_ref`.
+  - `actionable_extra` also needs a blinded first pass and an independent second check.
+  - `duplicate` names the comment it repeats.
+  - `matcher_miss` names the known gold finding in `gold_ref`. It is flagged for judge calibration and is never counted as a new defect.
+- **Provisional until signed off:**
+  - Every label is provisional until `human_signoff` is set.
+  - A `disputed` call counts as `unresolved` until a human settles it.
+  - Only signed-off, undisputed actionable extras are `promotion_candidates`. Turning one into an expected comment, or making a comment neutral through `ignored_comments`, is a separate, human-approved dataset change.
+- **Versioned gold:** each record carries the fingerprint of the gold it was made against. The fingerprint covers each gold comment's file, lines, body and severity, and whether it is expected or ignored. After any gold change, old labels are reported as `stale` instead of being reused. The ledger is append-only per gold version.
+- **No feedback into scoring:** labels never change official scores or the gold, so one reviewer's extra findings cannot become the answer key that rewards the same reviewer.
 
-Judge calibration cases also cover bundled comments: ones that mention the expected code but assert a different defect (not a match), and ones that assert the expected defect after an unrelated lead (a match).
+A synthetic ledger record (the fingerprints are placeholders):
+
+```json
+{"ledger_version": 2, "instance_id": "synthetic__example-01", "gold_fingerprint": "1111111111111111111111111111111111111111111111111111111111111111", "comment_fingerprint": "2222222222222222222222222222222222222222222222222222222222222222", "label": "actionable_extra", "adjudicator": {"kind": "model", "id": "model-a", "lab": "lab-a"}, "blind_packet_sha256": "3333333333333333333333333333333333333333333333333333333333333333", "second_check": {"kind": "model", "id": "model-b", "lab": "lab-b"}, "disputed": false, "human_signoff": null, "source_ref": "<commit>:src/Example.Codeunit.al:12"}
+```
+
+Judge calibration cases also cover bundled comments: ones that mention the expected code but assert a different defect (not a match), and ones that assert the expected defect after an unrelated lead (a match). The live calibration check (`BCBENCH_RUN_JUDGE_CALIBRATION=1`, with the Copilot CLI) sends all cases to the pinned judge in one call.
 
 [← Back to Home](index.md)

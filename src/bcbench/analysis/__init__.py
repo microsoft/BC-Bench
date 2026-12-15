@@ -10,20 +10,27 @@ from bcbench.analysis.bcquality_article_coverage import (
 )
 from bcbench.analysis.codereview_adjudication import (
     AdjudicationLabel,
+    Adjudicator,
+    AdjudicatorKind,
     CommentAdjudication,
+    GoldRef,
     UnmatchedBreakdown,
     breakdown_unmatched,
     comment_fingerprint,
     gold_fingerprint,
     load_adjudication_ledger,
+    promotion_candidates,
     total_breakdown,
 )
 
 __all__ = [
     "AdjudicationLabel",
+    "Adjudicator",
+    "AdjudicatorKind",
     "ArticleCoverage",
     "CommentAdjudication",
     "CoverageReport",
+    "GoldRef",
     "UnmatchedBreakdown",
     "breakdown_unmatched",
     "build_coverage_report",
@@ -32,6 +39,7 @@ __all__ = [
     "enumerate_inventory",
     "gold_fingerprint",
     "load_adjudication_ledger",
+    "promotion_candidates",
     "resolve_bcquality_root",
     "total_breakdown",
 ]
