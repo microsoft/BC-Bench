@@ -1,3 +1,5 @@
+import hashlib
+import json
 from collections.abc import Sequence
 from typing import NamedTuple, Self, override
 
@@ -305,6 +307,17 @@ class CodeReviewResultSummary(JudgeBasedEvaluationResultSummary):
     # Per-task F1 keyed by instance_id, retained so the leaderboard can bootstrap a confidence
     # interval over tasks (meaningful even for a single run) instead of only over runs.
     instance_results: dict[str, float] = Field(default_factory=dict)
+
+    @property
+    def suite_id(self) -> str | None:
+        if not self.instance_results or len(self.instance_results) != self.total:
+            return None
+        return hashlib.sha256(json.dumps(sorted(self.instance_results)).encode()).hexdigest()
+
+    @override
+    def combination_key(self) -> tuple[str | None, ...]:
+        # Equal-sized subsets need not contain the same reviews.
+        return (*super().combination_key(), self.suite_id)
 
     def _performance_markdown(self) -> str:
         def metric(value: float | None, digits: int = 1) -> str:

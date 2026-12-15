@@ -2,6 +2,7 @@ import json
 
 from bcbench_core.agent.metrics import AgentMetrics
 
+from bcbench.commands.result import _rebuild_aggregates
 from bcbench.results.codereview import CodeReviewResultSummary
 from bcbench.results.leaderboard import CodeReviewLeaderboardAggregate
 from tests.conftest import create_codereview_result
@@ -66,6 +67,23 @@ def test_leaderboard_propagates_code_review_metrics() -> None:
     assert aggregate.average_total_tokens == 1500
     assert aggregate.average_ai_credits == 0.75
     assert aggregate.valid_review_output_rate == 1.0
+
+
+def test_review_leaderboard_groups_by_task_set_not_order_or_scores() -> None:
+    first = CodeReviewResultSummary.from_results([create_codereview_result(instance_id=f"proj__review-{i}") for i in (1, 2)], run_id="one")
+    repeat = first.model_copy(update={"instance_results": {"proj__review-2": 0.2, "proj__review-1": 0.4}})
+    different = first.model_copy(update={"instance_results": {"proj__review-1": 0.4, "proj__review-3": 0.2}})
+    incomplete = first.model_copy(update={"instance_results": {"proj__review-1": 0.4}})
+
+    groups = _rebuild_aggregates([first, repeat, different, incomplete])
+
+    assert [group.num_runs for group in groups] == [2, 1, 1]
+    assert isinstance(groups[0], CodeReviewLeaderboardAggregate)
+    assert groups[0].suite_id == first.suite_id
+    assert first.suite_id is not None
+    assert different.suite_id is not None
+    assert first.suite_id != different.suite_id
+    assert incomplete.suite_id is None
 
 
 def test_github_summary_renders_only_public_performance_metrics() -> None:

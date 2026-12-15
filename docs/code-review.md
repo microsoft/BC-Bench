@@ -4,30 +4,155 @@ title: Code Review - BC-Bench
 ---
 
 <style>
-  /* Widen this page so the leaderboard table breathes instead of cramming into the narrow column */
-  .main-content {
-    max-width: 80rem;
-  }
-  .main-content table {
-    display: table;
-    width: 100%;
-    table-layout: auto;
-  }
-  .main-content table th,
-  .main-content table td {
-    padding: 0.4rem 0.6rem;
+  .main-content { max-width: 84rem; }
+  .review-board { font-size: 0.95rem; font-variant-numeric: tabular-nums; }
+  .review-board table { display: table; width: 100%; margin-bottom: 1.8rem; }
+  .review-board caption { text-align: left; padding-bottom: 0.65rem; overflow-wrap: anywhere; }
+  .review-board caption strong { color: #155e59; font-size: 1.1rem; margin-right: 0.6rem; }
+  .review-board table th, .review-board table td { padding: 0.55rem; text-align: right; }
+  .review-board th:first-child, .review-board td:first-child, .review-board tr > :nth-child(2) { text-align: left; }
+  .review-board thead { background: #eff7f5; color: #234d4d; }
+  .review-board tbody th { overflow-wrap: anywhere; }
+  .review-board small, .review-board details { display: block; font-size: 0.83rem; font-weight: normal; }
+  .review-board summary { color: #1e6bb8; cursor: pointer; }
+  .review-board .interval { white-space: nowrap; }
+  .review-board .change { color: #155e59; font-weight: bold; }
+  .review-controls { display: flex; flex-wrap: wrap; gap: 0.5rem 0.75rem; align-items: center; margin-bottom: 1.5rem; }
+  .review-controls label { margin-left: auto; }
+  .review-controls select { padding: 0.3rem; }
+  @media (max-width: 68rem) {
+    .review-board table, .review-board caption, .review-board tbody { display: block; }
+    .review-board thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+    .review-board tbody tr { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); margin-bottom: 1rem; }
+    .review-board tr > * { grid-column: span 2; }
+    .review-board tr > :nth-child(-n+6) { grid-column: span 3; }
+    .review-board tr > :nth-child(-n+2) { background: #eff7f5; }
+    .review-board table td, .review-board table th { text-align: left; padding: 0.4rem; overflow-wrap: anywhere; }
+    .review-controls label { margin-left: 0; }
+    .review-board caption strong { display: block; }
+    .review-board td::before { display: block; content: attr(data-label); font-size: 0.8rem; font-weight: bold; }
+    .review-board .interval { white-space: normal; }
   }
 </style>
 
 # Code Review
 
-This category evaluates an agent's ability to **review** a Business Central (AL) pull request. Given a diff, the agent produces structured review comments, which are scored against an expected (gold) set of findings.
+How well does a reviewer find expected issues in a Business Central (AL) pull request? **Micro F1** pools comments. **Macro F1** weights tasks equally. An unmatched comment is not necessarily a false alarm. [How scoring works](#how-metrics-are-computed)
 
-Unlike the pass/fail categories, code review is scored with **Precision / Recall / F1** over the matched comments. Every same-file expected/generated pair is sent to an LLM judge before one-to-one assignment; only pairs confirmed to describe the same underlying issue are eligible. There is no line-distance threshold or top-k pruning: a nearby unrelated finding must not hide a farther semantic match. Matched comments are additionally scored on how closely the agent's **severity** classification tracks the expected severity.
+## Quality and cost per review
+
+Compare rows **within a table**. For a given quality target, look for lower AI credits and elapsed time. Both are averages over available measurements, not totals. **—** means unavailable, not zero. Ranges are 95% confidence intervals.
+
+{% assign rows = site.data.code-review.aggregate %}
+{% if rows.size > 0 %}
+{% assign versions = rows | map: "benchmark_version" | uniq %}
+{% if site.data.code-review.runs.size > 0 %}
+  {% assign recent = site.data.code-review.runs | sort: "date" | reverse | map: "benchmark_version" %}
+  {% assign versions = recent | concat: versions | uniq %}
+{% endif %}
+<div class="review-controls">
+  <strong>BC-Bench</strong>
+  {% for version in versions %}
+    <a href="#review-{{ version | slugify }}">{{ version | escape }}</a>
+  {% endfor %}
+  <label hidden>Sort each table by
+    <select id="review-order">
+      <option value="micro">Micro F1 (highest)</option>
+      <option value="macro">Macro F1 (highest)</option>
+      <option value="credits">AI credits (lowest)</option>
+      <option value="time">Time (fastest)</option>
+    </select>
+  </label>
+</div>
+
+<div class="review-board">
+{% for version in versions %}
+  {% assign results = rows | where: "benchmark_version", version %}
+  {% if results.size == 0 %}{% continue %}{% endif %}
+  <h3 id="review-{{ version | slugify }}">BC-Bench {{ version | escape }}</h3>
+  {% assign groups = results | group_by_exp: "r", "r.agent_name | append: '|' | append: r.agent_version | append: '|' | append: r.judge_model | append: '|' | append: r.suite_id | append: '|' | append: r.total | append: '|' | append: r.num_runs" %}
+  {% for group in groups %}
+    {% assign first = group.items.first %}
+    <table>
+      <caption>
+        <strong>{{ first.agent_name | escape }} {{ first.agent_version | default: "(version unknown)" | escape }}</strong>
+        {{ first.total | default: "—" }} tasks per run &middot; {{ first.num_runs | default: "—" }} {% if first.num_runs == 1 %}run{% else %}runs{% endif %}
+        <small>Suite {{ first.suite_id | slice: 0, 10 | default: "unknown" | escape }} &middot; Judge: {{ first.judge_model | default: "unknown" | escape }}</small>
+      </caption>
+      <thead>
+        <tr>
+          <th scope="col">Model / setup</th>
+          <th scope="col">BCQuality</th>
+          <th scope="col">Micro F1</th>
+          <th scope="col">Macro F1</th>
+          <th scope="col">AI credits</th>
+          <th scope="col">Time</th>
+          <th scope="col">Precision</th>
+          <th scope="col">Recall</th>
+          <th scope="col">Valid output</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% assign ordered = group.items | sort: "f1" | reverse %}
+      {% for row in ordered %}
+        <tr data-micro="{{ row.f1 }}" data-macro="{{ row.macro_f1 }}" data-credits="{{ row.average_ai_credits }}" data-time="{% if row.average_duration > 0 %}{{ row.average_duration }}{% endif %}">
+          {% include review-setup.html %}
+          <td data-label="Micro F1">{% include review-score.html value=row.f1 low=row.f1_ci_low high=row.f1_ci_high %}</td>
+          <td data-label="Macro F1">{% include review-score.html value=row.macro_f1 low=row.macro_f1_ci_low high=row.macro_f1_ci_high %}</td>
+          <td data-label="AI credits">{% if row.average_ai_credits != nil %}{{ row.average_ai_credits | round: 4 }}{% else %}—{% endif %}</td>
+          <td data-label="Time">{% if row.average_duration > 0 %}{{ row.average_duration | round: 1 }}s{% else %}—{% endif %}</td>
+          <td data-label="Precision">{% include review-score.html value=row.precision %}</td>
+          <td data-label="Recall">{% include review-score.html value=row.recall %}</td>
+          <td data-label="Valid output">{% include review-score.html value=row.valid_review_output_rate %}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  {% endfor %}
+{% endfor %}
+</div>
+
+<script>
+  document.querySelector(".review-controls label").hidden = false;
+  document.getElementById("review-order").addEventListener("change", event => {
+    const metric = event.target.value;
+    const direction = metric === "credits" || metric === "time" ? 1 : -1;
+    const key = row => row.dataset[metric] === "" ? Infinity : direction * Number(row.dataset[metric]);
+    for (const body of document.querySelectorAll(".review-board tbody")) {
+      body.append(...Array.from(body.rows).sort((a, b) => key(a) - key(b)));
+    }
+  });
+</script>
+{% else %}
+No review results have been published yet.
+{% endif %}
+
+### Reading the comparisons
+
+- **Baseline** means the reviewer's default setup. The retired BC PR Review harness used BCQuality internally. Its baseline is not a plugin-off control. Older runs may lack reviewer or plugin metadata.
+- **Experiment** means a changed setup. The BCQuality column shows the recorded plugin revision. A change in percentage points (pp) compares micro F1 with the same model's baseline only when the pinned plugin is the sole change. This is an observed difference, not proof of an improvement.
+- **Suite** identifies the set of task IDs, not their contents. The benchmark version also matters: tasks and scoring can change. Equal task counts alone do not establish comparability. Historical results have not been rescored.
+
+## How metrics are computed
+
+- **Precision** — of the scorable comments the agent generated (generated minus ignored), the fraction that matched an expected finding.
+- **Recall** — of the expected findings, the fraction the agent caught.
+- **F1** — harmonic mean of precision and recall; balances both equally (the β=1 case of Fβ).
+- **Micro vs. macro** — micro pools comments within each run and averages run scores. Precision and recall in the tables are also micro. Macro F1 averages per-task F1 so each task counts equally.
+- **95% CI** — the micro F1 interval resamples runs; the macro F1 interval resamples task scores across runs and can be available even for a single run.
+- **Valid output rate** — fraction of tasks whose output parsed into a structured review.
+- **Fβ (β=0.5)** — precision-leaning F-score; use when false positives are costly (noisy reviews waste reviewer time).
+- **Fβ (β=2)** — recall-leaning F-score; weights catching issues more than avoiding noise.
+- **Severity MAE** — mean absolute error between the agent's and the expected severity levels, over matched comments only. Lower is better; `0` means every matched comment got the severity exactly right.
+- **Ignored** — generated comments that matched an entry's `ignored_comments` set. These are excluded from precision (they are neither correct nor incorrect); the count is surfaced for transparency only.
+
+### Matching comments
+
+Given a diff, the agent produces structured review comments, which are scored against an expected (gold) set of findings. Every same-file expected/generated pair is sent to an LLM judge before one-to-one assignment; only pairs confirmed to describe the same underlying issue are eligible. There is no line-distance threshold or top-k pruning: a nearby unrelated finding must not hide a farther semantic match. Matched comments are additionally scored on how closely the agent's **severity** classification tracks the expected severity.
 
 A gold entry may also declare **`ignored_comments`** — legitimate-but-optional observations (out-of-scope nitpicks, maintainer-judgment calls) that should be neither required nor penalized. All same-file ignored/generated pairs are judged in the same single pass as the expected candidates, using the fixed judge model rather than the experiment model. The final joint assignment first maximizes expected matches, then ignored matches, then minimizes total line distance. Each gold and generated comment can be used at most once; equal-value duplicate comments remain distinct. An assigned ignored match is dropped from scoring entirely: it earns no recall and does not count against precision. Thus expected credit takes precedence, but equally creditable assignments preserve as much ignored neutralization as possible.
 
-The judge receives `sum((expected_in_file + ignored_in_file) * generated_in_file)` candidates. This deliberate increase in judge input avoids irreversible location-only pruning; entries without candidates need no judge call. Judge failures propagate rather than falling back to structural matches. Existing published results are not rescored by this change, and historical recall improvements must be measured rather than assumed.
+The judge receives `sum((expected_in_file + ignored_in_file) * generated_in_file)` candidates. This deliberate increase in judge input avoids irreversible location-only pruning; entries without candidates need no judge call. Judge failures propagate rather than falling back to structural matches.
 
 `CodeReviewResult.create` requires explicit expected and ignored match lists from the caller. It only computes metrics from those established matches; it never infers matches from comment locations or invokes the judge itself.
 
@@ -42,140 +167,5 @@ bcbench evaluate claude <entry> --category code-review
 ```
 
 Unavailable AI credits remain `null` in bceval exports; observed zero remains zero. The pinned bc-eval 0.6.1 consumer requires numeric prompt/completion tokens, so its existing zero fallbacks for missing tokens remain unchanged. Use the original per-entry result metrics, not bceval token fields, to distinguish unknown usage from measured zero.
-
-## Baseline Leaderboard
-
-{% if site.data.code-review.aggregate and site.data.code-review.aggregate.size > 0 %}
-<table>
-  <thead>
-    <tr>
-      <th>Agent</th>
-      <th>Model</th>
-      <th>Micro F1 (95% CI)</th>
-      <th>Precision</th>
-      <th>Recall</th>
-      <th>Valid Output</th>
-      <th>Avg Time</th>
-      <th>Ver</th>
-    </tr>
-  </thead>
-  <tbody>
-    {% assign sorted_results = site.data.code-review.aggregate | sort: "f1" | reverse %}
-    {% for agg in sorted_results %}
-      {% if agg.experiment == null or agg.experiment.is_experiment == false %}
-    <tr>
-      <td>{{ agg.agent_name }}</td>
-      <td>{{ agg.model }}</td>
-      <td>{{ agg.f1 | times: 100.0 | round: 1 }}%{% if agg.f1_ci_low %} ({{ agg.f1_ci_low | times: 100.0 | round: 1 }}-{{ agg.f1_ci_high | times: 100.0 | round: 1 }}%){% endif %}</td>
-      <td>{{ agg.precision | times: 100.0 | round: 1 }}%</td>
-      <td>{{ agg.recall | times: 100.0 | round: 1 }}%</td>
-      <td>{% if agg.valid_review_output_rate != null %}{{ agg.valid_review_output_rate | times: 100.0 | round: 1 }}%{% else %}—{% endif %}</td>
-      <td>{{ agg.average_duration | round: 1 }}s</td>
-      <td><a href="https://github.com/microsoft/BC-Bench/releases/tag/v{{ agg.benchmark_version }}" target="_blank">{{ agg.benchmark_version }}</a></td>
-    </tr>
-      {% endif %}
-    {% endfor %}
-  </tbody>
-</table>
-{% else %}
-<p><em>No results available yet. Check back soon!</em></p>
-{% endif %}
-
-## Performance Leaderboard
-
-{% if site.data.code-review.aggregate and site.data.code-review.aggregate.size > 0 %}
-<table>
-  <thead>
-    <tr>
-      <th>Agent</th>
-      <th>Model</th>
-      <th>Avg Time</th>
-      <th>Avg Prompt Tokens</th>
-      <th>Avg Completion Tokens</th>
-      <th>Avg Total Tokens</th>
-      <th>Avg AI Credits</th>
-      <th>Ver</th>
-    </tr>
-  </thead>
-  <tbody>
-    {% assign performance_results = site.data.code-review.aggregate | sort: "average_duration" %}
-    {% for agg in performance_results %}
-    <tr>
-      <td>{{ agg.agent_name }}</td>
-      <td>{{ agg.model }}</td>
-      <td>{{ agg.average_duration | round: 1 }}s</td>
-      <td>{% if agg.average_prompt_tokens != null %}{{ agg.average_prompt_tokens | round: 0 }}{% else %}—{% endif %}</td>
-      <td>{% if agg.average_completion_tokens != null %}{{ agg.average_completion_tokens | round: 0 }}{% else %}—{% endif %}</td>
-      <td>{% if agg.average_total_tokens != null %}{{ agg.average_total_tokens | round: 0 }}{% else %}—{% endif %}</td>
-      <td>{% if agg.average_ai_credits != null %}{{ agg.average_ai_credits | round: 4 }}{% else %}—{% endif %}</td>
-      <td><a href="https://github.com/microsoft/BC-Bench/releases/tag/v{{ agg.benchmark_version }}" target="_blank">{{ agg.benchmark_version }}</a></td>
-    </tr>
-    {% endfor %}
-  </tbody>
-</table>
-{% else %}
-<p><em>No performance results available yet. Check back soon!</em></p>
-{% endif %}
-
-## Experiment Leaderboard
-
-Compares review-knowledge configurations for the same model (see the Baseline Leaderboard above for the plain agent):
-
-- **Inline knowledge (pre-#8700)** — the review checklists BCApps shipped inline before adopting BCQuality, injected as custom instructions.
-
-{% assign experiment_rows = site.data.code-review.aggregate | where_exp: "agg", "agg.experiment != null" %}
-{% assign experiment_rows = experiment_rows | where_exp: "agg", "agg.experiment.is_experiment != false" %}
-{% if experiment_rows and experiment_rows.size > 0 %}
-<table>
-  <thead>
-    <tr>
-      <th>Variant</th>
-      <th>Agent</th>
-      <th>Model</th>
-      <th>Micro F1 (95% CI)</th>
-      <th>Macro F1 (95% CI)</th>
-      <th>Precision</th>
-      <th>Recall</th>
-      <th>Valid Output</th>
-      <th>Avg Time</th>
-      <th>Ver</th>
-    </tr>
-  </thead>
-  <tbody>
-    {% assign experiment_results = experiment_rows | sort: "f1" | reverse %}
-    {% for agg in experiment_results %}
-    <tr>
-      <td>
-        {%- if agg.experiment.custom_instructions -%}Inline knowledge (pre-#8700){%- else -%}Other{%- endif -%}
-      </td>
-      <td>{{ agg.agent_name }}</td>
-      <td>{{ agg.model }}</td>
-      <td>{{ agg.f1 | times: 100.0 | round: 1 }}%{% if agg.f1_ci_low %} ({{ agg.f1_ci_low | times: 100.0 | round: 1 }}-{{ agg.f1_ci_high | times: 100.0 | round: 1 }}%){% endif %}</td>
-      <td>{{ agg.macro_f1 | times: 100.0 | round: 1 }}%{% if agg.macro_f1_ci_low %} ({{ agg.macro_f1_ci_low | times: 100.0 | round: 1 }}-{{ agg.macro_f1_ci_high | times: 100.0 | round: 1 }}%){% endif %}</td>
-      <td>{{ agg.precision | times: 100.0 | round: 1 }}%</td>
-      <td>{{ agg.recall | times: 100.0 | round: 1 }}%</td>
-      <td>{% if agg.valid_review_output_rate != null %}{{ agg.valid_review_output_rate | times: 100.0 | round: 1 }}%{% else %}—{% endif %}</td>
-      <td>{{ agg.average_duration | round: 1 }}s</td>
-      <td><a href="https://github.com/microsoft/BC-Bench/releases/tag/v{{ agg.benchmark_version }}" target="_blank">{{ agg.benchmark_version }}</a></td>
-    </tr>
-    {% endfor %}
-  </tbody>
-</table>
-{% else %}
-<p><em>No experiment results available yet. Check back soon!</em></p>
-{% endif %}
-
-## How metrics are computed
-
-- **Precision** — of the scorable comments the agent generated (generated minus ignored), the fraction that matched an expected finding. Penalizes noisy reviews.
-- **Recall** — of the expected findings, the fraction the agent caught. Penalizes missed issues.
-- **F1** — harmonic mean of precision and recall; balances both equally (the β=1 case of Fβ).
-- **Fβ (β=0.5)** — precision-leaning F-score; use when false positives are costly (noisy reviews waste reviewer time).
-- **Fβ (β=2)** — recall-leaning F-score; weights catching issues more than avoiding noise.
-- **Severity MAE** — mean absolute error between the agent's and the expected severity levels, over matched comments only. Lower is better; `0` means every matched comment got the severity exactly right.
-- **Ignored** — generated comments that matched an entry's `ignored_comments` set. These are excluded from precision (they are neither correct nor incorrect); the count is surfaced for transparency only.
-- **Valid output rate** — fraction of tasks whose output parsed into a structured review. Failures score zero on every other metric. (Reported per run.)
-- **Micro vs. Macro** — *Micro* sums matched, scorable generated (generated minus ignored), and expected across all tasks (tasks with many comments dominate); *Macro* averages per-task scores (every task counts equally).
-- **95% CI** — confidence interval bootstrapped over the per-task F1 scores, so the leaderboard reports sampling uncertainty even for a single run. The micro `F1` CI resamples runs; the `Macro F1` CI resamples tasks.
 
 [← Back to Home](index.md)

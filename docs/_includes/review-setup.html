@@ -1,0 +1,66 @@
+{% assign exp = row.experiment %}
+{% assign plugin_count = exp.plugins | size %}
+{% assign known_runner = false %}
+{% if row.agent_name == "GitHub Copilot" or row.agent_name == "Claude Code" %}
+  {% if row.agent_version.size > 0 and row.agent_version != "unknown" %}
+    {% assign known_runner = true %}
+  {% endif %}
+{% endif %}
+{% assign extra = false %}
+{% if exp.custom_instructions or exp.skills_enabled or exp.custom_agent or exp.al_lsp_enabled or exp.mcp_servers.size > 0 %}
+  {% assign extra = true %}
+{% endif %}
+<th scope="row">
+  {{ row.model | escape }}
+  <small>
+    {% if exp == nil or exp.is_experiment == false and extra == false and plugin_count == 0 %}Baseline{% else %}Experiment{% endif %}
+    {% if exp.custom_instructions %} &middot; Custom instructions{% endif %}
+    {% if exp.skills_enabled %} &middot; Skills{% endif %}
+    {% if exp.custom_agent %} &middot; Custom agent{% endif %}
+    {% if exp.al_lsp_enabled %} &middot; AL LSP{% endif %}
+    {% if exp.mcp_servers.size > 0 %} &middot; MCP{% endif %}
+  </small>
+  {% if row.average_prompt_tokens or row.average_completion_tokens or row.average_total_tokens %}
+    <details>
+      <summary>Avg tokens</summary>
+      Prompt: {% if row.average_prompt_tokens %}{{ row.average_prompt_tokens | round }}{% else %}—{% endif %}<br>
+      Completion: {% if row.average_completion_tokens %}{{ row.average_completion_tokens | round }}{% else %}—{% endif %}<br>
+      Total: {% if row.average_total_tokens %}{{ row.average_total_tokens | round }}{% else %}—{% endif %}
+    </details>
+  {% endif %}
+</th>
+<td data-label="BCQuality">
+  {% assign on = false %}
+  {% for plugin in exp.plugins %}
+    {% assign parts = plugin | split: "@" %}
+    {% assign name = parts.first | downcase %}
+    {% if name == "bcquality" %}
+      {% assign on = true %}
+      {% assign revision = parts[1] %}
+      On
+      {% if revision.size == 40 %}
+        <a href="https://github.com/microsoft/BCQuality/commit/{{ revision | escape }}" title="{{ revision | escape }}">{{ revision | slice: 0, 8 | escape }}</a>
+      {% else %}
+        <small>{{ revision | default: "Revision unknown" | escape }}</small>
+      {% endif %}
+    {% endif %}
+  {% endfor %}
+  {% if on %}
+    {% if plugin_count > 1 %}<small>Multiple plugins</small>{% endif %}
+    {% if known_runner and row.suite_id and row.judge_model and row.judge_model != "unknown" and row.total > 0 and row.num_runs > 0 and row.f1 and revision.size == 40 and plugin_count == 1 and extra == false %}
+      {% assign controls = group.items | where: "model", row.model | where_exp: "r", "r.experiment == nil" %}
+      {% if controls.size == 1 and controls.first.f1 %}
+        {% assign change = row.f1 | minus: controls.first.f1 | times: 100.0 | round: 1 %}
+        <small class="change">{% if change > 0 %}+{% endif %}{{ change }} pp micro F1<br>vs. baseline</small>
+      {% endif %}
+    {% endif %}
+  {% elsif row.agent_name == "BC PR Review" %}
+    Built in<small>Revision unknown</small>
+  {% elsif plugin_count > 0 %}
+    Other plugin
+  {% elsif known_runner %}
+    Off
+  {% else %}
+    Unknown
+  {% endif %}
+</td>
