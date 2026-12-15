@@ -137,7 +137,7 @@ class JudgeBasedLeaderboardAggregate(LeaderboardAggregate):
 class CodeReviewLeaderboardAggregate(JudgeBasedLeaderboardAggregate):
     """Aggregate for the code-review category: mean F1 across runs with bootstrap CI."""
 
-    suite_id: str | None = None
+    task_set_id: str | None = None
     f1: float = 0.0
     f1_ci_low: float | None = None
     f1_ci_high: float | None = None
@@ -188,7 +188,7 @@ class CodeReviewLeaderboardAggregate(JudgeBasedLeaderboardAggregate):
 
         return base.model_copy(
             update={
-                "suite_id": cr_runs[0].suite_id,
+                "task_set_id": cr_runs[0].task_set_id,
                 "f1": round(f1_ci["mean"], 3) if f1_ci["mean"] is not None else 0.0,
                 "f1_ci_low": round(f1_ci["ci_low"], 3) if f1_ci["ci_low"] is not None else None,
                 "f1_ci_high": round(f1_ci["ci_high"], 3) if f1_ci["ci_high"] is not None else None,

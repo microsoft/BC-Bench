@@ -79,11 +79,11 @@ def test_review_leaderboard_groups_by_task_set_not_order_or_scores() -> None:
 
     assert [group.num_runs for group in groups] == [2, 1, 1]
     assert isinstance(groups[0], CodeReviewLeaderboardAggregate)
-    assert groups[0].suite_id == first.suite_id
-    assert first.suite_id is not None
-    assert different.suite_id is not None
-    assert first.suite_id != different.suite_id
-    assert incomplete.suite_id is None
+    assert groups[0].task_set_id == first.task_set_id
+    assert first.task_set_id is not None
+    assert different.task_set_id is not None
+    assert first.task_set_id != different.task_set_id
+    assert incomplete.task_set_id is None
 
 
 def test_github_summary_renders_only_public_performance_metrics() -> None:

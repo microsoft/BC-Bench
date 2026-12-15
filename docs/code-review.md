@@ -16,7 +16,6 @@ title: Code Review - BC-Bench
   .review-board small, .review-board details { display: block; font-size: 0.83rem; font-weight: normal; }
   .review-board summary { color: #1e6bb8; cursor: pointer; }
   .review-board .interval { white-space: nowrap; }
-  .review-board .change { color: #155e59; font-weight: bold; }
   .review-controls { display: flex; flex-wrap: wrap; gap: 0.5rem 0.75rem; align-items: center; margin-bottom: 1.5rem; }
   .review-controls label { margin-left: auto; }
   .review-controls select { padding: 0.3rem; }
@@ -41,7 +40,9 @@ How well does a reviewer find expected issues in a Business Central (AL) pull re
 
 ## Quality and cost per review
 
-Compare rows **within a table**. For a given quality target, look for lower AI credits and elapsed time. Both are averages over available measurements, not totals. **—** means unavailable, not zero. Ranges are 95% confidence intervals.
+Compare rows **within a table**. For a given quality target, look for lower AI credits and elapsed time. Both are averages over available measurements, not totals. **—** means unavailable, not zero.
+
+Ranges are 95% confidence intervals for **individual scores**, not for the effect of BCQuality. Measuring that effect requires comparing the same tasks with and without the plugin, not subtracting two leaderboard scores.
 
 {% assign rows = site.data.code-review.aggregate %}
 {% if rows.size > 0 %}
@@ -70,14 +71,14 @@ Compare rows **within a table**. For a given quality target, look for lower AI c
   {% assign results = rows | where: "benchmark_version", version %}
   {% if results.size == 0 %}{% continue %}{% endif %}
   <h3 id="review-{{ version | slugify }}">BC-Bench {{ version | escape }}</h3>
-  {% assign groups = results | group_by_exp: "r", "r.agent_name | append: '|' | append: r.agent_version | append: '|' | append: r.judge_model | append: '|' | append: r.suite_id | append: '|' | append: r.total | append: '|' | append: r.num_runs" %}
+  {% assign groups = results | group_by_exp: "r", "r.agent_name | append: '|' | append: r.agent_version | append: '|' | append: r.judge_model | append: '|' | append: r.task_set_id | append: '|' | append: r.total | append: '|' | append: r.num_runs" %}
   {% for group in groups %}
     {% assign first = group.items.first %}
     <table>
       <caption>
         <strong>{{ first.agent_name | escape }} {{ first.agent_version | default: "(version unknown)" | escape }}</strong>
         {{ first.total | default: "—" }} tasks per run &middot; {{ first.num_runs | default: "—" }} {% if first.num_runs == 1 %}run{% else %}runs{% endif %}
-        <small>Suite {{ first.suite_id | slice: 0, 10 | default: "unknown" | escape }} &middot; Judge: {{ first.judge_model | default: "unknown" | escape }}</small>
+        <small>Task set {{ first.task_set_id | slice: 0, 10 | default: "unknown" | escape }} &middot; Judge: {{ first.judge_model | default: "unknown" | escape }}</small>
       </caption>
       <thead>
         <tr>
@@ -130,21 +131,9 @@ No review results have been published yet.
 ### Reading the comparisons
 
 - **Baseline** means the reviewer's default setup. The retired BC PR Review harness used BCQuality internally. Its baseline is not a plugin-off control. Older runs may lack reviewer or plugin metadata.
-- **Experiment** means a changed setup. The BCQuality column shows the recorded plugin revision. A change in percentage points (pp) compares micro F1 with the same model's baseline only when the pinned plugin is the sole change. This is an observed difference, not proof of an improvement.
-- **Suite** identifies the set of task IDs, not their contents. The benchmark version also matters: tasks and scoring can change. Equal task counts alone do not establish comparability. Historical results have not been rescored.
-
-## How metrics are computed
-
-- **Precision** — of the scorable comments the agent generated (generated minus ignored), the fraction that matched an expected finding.
-- **Recall** — of the expected findings, the fraction the agent caught.
-- **F1** — harmonic mean of precision and recall; balances both equally (the β=1 case of Fβ).
-- **Micro vs. macro** — micro pools comments within each run and averages run scores. Precision and recall in the tables are also micro. Macro F1 averages per-task F1 so each task counts equally.
-- **95% CI** — the micro F1 interval resamples runs; the macro F1 interval resamples task scores across runs and can be available even for a single run.
-- **Valid output rate** — fraction of tasks whose output parsed into a structured review.
-- **Fβ (β=0.5)** — precision-leaning F-score; use when false positives are costly (noisy reviews waste reviewer time).
-- **Fβ (β=2)** — recall-leaning F-score; weights catching issues more than avoiding noise.
-- **Severity MAE** — mean absolute error between the agent's and the expected severity levels, over matched comments only. Lower is better; `0` means every matched comment got the severity exactly right.
-- **Ignored** — generated comments that matched an entry's `ignored_comments` set. These are excluded from precision (they are neither correct nor incorrect); the count is surfaced for transparency only.
+- **Experiment** means a changed setup. The BCQuality column shows the recorded plugin revision when available.
+- **Inline knowledge (pre-#8700)** means the review checklists BCApps shipped before adopting BCQuality, supplied as custom instructions in the 0.6.1 and 0.7.1 experiments. This was not a BCQuality plugin run.
+- **Task set** fingerprints the task IDs, not their contents. It does not identify a versioned suite. Equal task counts or unknown versions do not establish comparability. Historical results have not been rescored.
 
 ### Matching comments
 
@@ -167,5 +156,18 @@ bcbench evaluate claude <entry> --category code-review
 ```
 
 Unavailable AI credits remain `null` in bceval exports; observed zero remains zero. The pinned bc-eval 0.6.1 consumer requires numeric prompt/completion tokens, so its existing zero fallbacks for missing tokens remain unchanged. Use the original per-entry result metrics, not bceval token fields, to distinguish unknown usage from measured zero.
+
+## How metrics are computed
+
+- **Precision** — of the scorable comments the agent generated (generated minus ignored), the fraction that matched an expected finding.
+- **Recall** — of the expected findings, the fraction the agent caught.
+- **F1** — harmonic mean of precision and recall; balances both equally (the β=1 case of Fβ).
+- **Micro vs. macro** — micro pools comments within each run and averages run scores. Precision and recall in the tables are also micro. Macro F1 averages per-task F1 so each task counts equally.
+- **95% CI** — the micro F1 interval resamples runs; the macro F1 interval resamples task scores across runs and can be available even for a single run.
+- **Valid output rate** — fraction of tasks whose output parsed into a structured review.
+- **Fβ (β=0.5)** — precision-leaning F-score; use when false positives are costly (noisy reviews waste reviewer time).
+- **Fβ (β=2)** — recall-leaning F-score; weights catching issues more than avoiding noise.
+- **Severity MAE** — mean absolute error between the agent's and the expected severity levels, over matched comments only. Lower is better; `0` means every matched comment got the severity exactly right.
+- **Ignored** — generated comments that matched an entry's `ignored_comments` set. These are excluded from precision (they are neither correct nor incorrect); the count is surfaced for transparency only.
 
 [← Back to Home](index.md)

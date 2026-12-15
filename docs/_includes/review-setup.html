@@ -6,15 +6,21 @@
     {% assign known_runner = true %}
   {% endif %}
 {% endif %}
-{% assign extra = false %}
-{% if exp.custom_instructions or exp.skills_enabled or exp.custom_agent or exp.al_lsp_enabled or exp.mcp_servers.size > 0 %}
-  {% assign extra = true %}
+{% assign baseline = true %}
+{% if exp.is_experiment or exp.custom_instructions or exp.skills_enabled or exp.custom_agent or exp.al_lsp_enabled or exp.mcp_servers.size > 0 or plugin_count > 0 %}
+  {% assign baseline = false %}
 {% endif %}
 <th scope="row">
   {{ row.model | escape }}
   <small>
-    {% if exp == nil or exp.is_experiment == false and extra == false and plugin_count == 0 %}Baseline{% else %}Experiment{% endif %}
-    {% if exp.custom_instructions %} &middot; Custom instructions{% endif %}
+    {% if baseline %}Baseline{% else %}Experiment{% endif %}
+    {% if exp.custom_instructions %}
+      {% if row.benchmark_version == "0.6.1" or row.benchmark_version == "0.7.1" %}
+        &middot; Inline knowledge (pre-#8700)
+      {% else %}
+        &middot; Custom instructions
+      {% endif %}
+    {% endif %}
     {% if exp.skills_enabled %} &middot; Skills{% endif %}
     {% if exp.custom_agent %} &middot; Custom agent{% endif %}
     {% if exp.al_lsp_enabled %} &middot; AL LSP{% endif %}
@@ -47,13 +53,6 @@
   {% endfor %}
   {% if on %}
     {% if plugin_count > 1 %}<small>Multiple plugins</small>{% endif %}
-    {% if known_runner and row.suite_id and row.judge_model and row.judge_model != "unknown" and row.total > 0 and row.num_runs > 0 and row.f1 and revision.size == 40 and plugin_count == 1 and extra == false %}
-      {% assign controls = group.items | where: "model", row.model | where_exp: "r", "r.experiment == nil" %}
-      {% if controls.size == 1 and controls.first.f1 %}
-        {% assign change = row.f1 | minus: controls.first.f1 | times: 100.0 | round: 1 %}
-        <small class="change">{% if change > 0 %}+{% endif %}{{ change }} pp micro F1<br>vs. baseline</small>
-      {% endif %}
-    {% endif %}
   {% elsif row.agent_name == "BC PR Review" %}
     Built in<small>Revision unknown</small>
   {% elsif plugin_count > 0 %}
