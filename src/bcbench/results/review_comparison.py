@@ -1,8 +1,7 @@
 from __future__ import annotations
 
 import json
-import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Sequence
 from hashlib import sha256
 from math import isfinite
 from statistics import fmean
@@ -10,9 +9,9 @@ from typing import TYPE_CHECKING, NamedTuple
 
 from bcbench_core.agent.experiment import ExperimentConfiguration
 from bcbench_core.stats import bootstrap_ci
+from pydantic import TypeAdapter
 
-from bcbench.cli_options import BCQUALITY_PLUGIN_NAME
-from bcbench.types import EvaluationCategory, HarnessName
+from bcbench.types import CommitSha, EvaluationCategory, HarnessName
 
 if TYPE_CHECKING:
     from bcbench.results.codereview import CodeReviewResultSummary
@@ -33,8 +32,8 @@ class PairedEffect(NamedTuple):
     ci_high: float | None
 
 
-def task_set_id(scores: Mapping[str, float], total: int) -> str | None:
-    if not scores or len(scores) != total or not all(scores):
+def task_set_id(scores: Collection[str], total: int) -> str | None:
+    if not scores or len(scores) != total or len(set(scores)) != total or not all(scores):
         return None
     return sha256(json.dumps(sorted(scores)).encode()).hexdigest()
 
@@ -45,12 +44,12 @@ def is_baseline(experiment: ExperimentConfiguration | None) -> bool:
 
 def bcquality_revision(experiment: ExperimentConfiguration | None) -> str | None:
     plugins = experiment.plugins if experiment else None
-    revisions = [plugin.partition("@")[2] for plugin in plugins or () if plugin.partition("@")[0] == BCQUALITY_PLUGIN_NAME]
+    revisions = [plugin.partition("@")[2] for plugin in plugins or () if plugin.partition("@")[0] == "BCQuality"]
     if not revisions:
         return None
-    if len(revisions) != 1 or not re.fullmatch(r"[0-9a-fA-F]{40}", revisions[0]):
+    if len(revisions) != 1:
         raise ValueError("Expected one pinned BCQuality revision")
-    return revisions[0]
+    return TypeAdapter[str](CommitSha).validate_python(revisions[0])
 
 
 def comparison_key(run: CodeReviewResultSummary) -> ComparisonKey | None:
@@ -66,7 +65,7 @@ def comparison_key(run: CodeReviewResultSummary) -> ComparisonKey | None:
     except ValueError:
         return None
     if revision:
-        remaining = [p for p in experiment.plugins or () if p != f"{BCQUALITY_PLUGIN_NAME}@{revision}"]
+        remaining = [p for p in experiment.plugins or () if p != f"BCQuality@{revision}"]
         experiment = experiment.model_copy(update={"plugins": remaining or None})
     settings = "" if is_baseline(experiment) else experiment.model_dump_json()
     return ComparisonKey(run.benchmark_version, run.agent_name, run.agent_version, run.judge_model, tasks, settings)
