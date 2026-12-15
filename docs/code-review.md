@@ -178,4 +178,17 @@ Compares review-knowledge configurations for the same model (see the Baseline Le
 - **Micro vs. Macro** — *Micro* sums matched, scorable generated (generated minus ignored), and expected across all tasks (tasks with many comments dominate); *Macro* averages per-task scores (every task counts equally).
 - **95% CI** — confidence interval bootstrapped over the per-task F1 scores, so the leaderboard reports sampling uncertainty even for a single run. The micro `F1` CI resamples runs; the `Macro F1` CI resamples tasks.
 
+## Analysing benchmark-unmatched comments
+
+An `incorrect` comment is one that matched no expected or ignored comment. That does not make it a verified false alarm: such comments can be real defects missing from the gold set, wrong claims, duplicates, remarks about how the synthetic entry is built, or true but non-actionable notes. `bcbench.analysis.codereview_adjudication` labels these comments from an adjudication ledger and reports the breakdown alongside the official scores, which it never changes.
+
+- **Labels:** `actionable_extra`, `non_actionable`, `incorrect`, `duplicate`, `fixture_artifact` and `unresolved`. A comment with no record is `unreviewed`.
+- **Evidence:**
+  - `actionable_extra`, `incorrect` and `fixture_artifact` must cite source evidence.
+  - `actionable_extra` also needs a blinded first adjudication (no model, arm, score or gold) and an independent second check.
+- **Versioned gold:** each record carries a fingerprint of the gold it was made against. After any gold change, the old labels are reported as `stale` rather than reused. The ledger is append-only, so a label can't be rewritten for the same gold.
+- **No feedback into scoring:** labels never affect official scores or the gold. Turning an `actionable_extra` into an expected comment, or a comment that is neutral by design into an `ignored_comments` entry, is a separate, human-approved dataset change.
+
+Judge calibration cases also cover bundled comments: ones that mention the expected code but assert a different defect (not a match), and ones that assert the expected defect after an unrelated lead (a match).
+
 [← Back to Home](index.md)
