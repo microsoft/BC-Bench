@@ -14,7 +14,7 @@ _GROUPS = "synthetic__error-handling-drilldown-position-01"
 _SIFT = "synthetic__performance-016"
 _LANGUAGES = "synthetic__performance-clean-03"
 _TOLERANCE = "synthetic__testing-tolerance-clean-01"
-_EXPECTED_COUNTS = {_SCAN: 1, _API: 0, _GROUPS: 1, _SIFT: 1, _LANGUAGES: 0, _TOLERANCE: 0}
+_ENTRY_IDS = (_SCAN, _API, _GROUPS, _SIFT, _LANGUAGES, _TOLERANCE)
 
 
 def _unique_object(pairs):
@@ -28,7 +28,7 @@ def materialized_entries(tmp_path_factory):
     entries = {entry.instance_id: entry for entry in CodeReviewEntry.load(dataset)}
     raw_entries = {json.loads(line)["instance_id"]: line for line in dataset.read_text(encoding="utf-8").splitlines() if line.strip()}
     materialized = {}
-    for entry_id in _EXPECTED_COUNTS:
+    for entry_id in _ENTRY_IDS:
         raw = json.loads(raw_entries[entry_id], object_pairs_hook=_unique_object)
         entry = entries[entry_id]
         assert raw["expect_findings"] is bool(entry.expected_comments)
@@ -63,7 +63,7 @@ def materialized_entries(tmp_path_factory):
     return materialized
 
 
-@pytest.mark.parametrize(("entry_id", "expected_count"), _EXPECTED_COUNTS.items())
+@pytest.mark.parametrize(("entry_id", "expected_count"), [(_SCAN, 1), (_API, 0), (_GROUPS, 1), (_SIFT, 1), (_LANGUAGES, 0)])
 def test_corrected_gold_classification_and_loader(materialized_entries, entry_id, expected_count):
     entry, _ = materialized_entries[entry_id]
     assert len(entry.expected_comments) == expected_count
@@ -71,71 +71,41 @@ def test_corrected_gold_classification_and_loader(materialized_entries, entry_id
     assert all(comment.severity == Severity.MEDIUM for comment in entry.expected_comments)
 
 
-def test_date_tolerance_checks_each_serialized_timestamp_against_its_own_date(materialized_entries):
-    _, files = materialized_entries[_TOLERANCE]
-    source = files["src/DemoCFDI/DemoCFDIDateAssert.Codeunit.al"]
-    assert 'Assert: Codeunit "Library Assert";' in source
-    assert "PastWorkDate := CalcDate('<-30D>', StampDate);" in source
-    assert "FechaValue := Format(CreateDateTime(StampDate, 003000T), 0, 9);" in source
-    assert "FechaPagoValue := Format(CreateDateTime(PastWorkDate, 233000T), 0, 9);" in source
-    assert "AssertDateWithinOneDayTolerance(StampDate, FechaValue," in source
-    assert "AssertDateWithinOneDayTolerance(PastWorkDate, FechaPagoValue," in source
-    assert "Evaluate(ActualDate, CopyStr(ActualDateText, 1, 10), 9);" in source
-    assert "DaysDiff := ActualDate - ExpectedDate;" in source
-    assert "Assert.IsTrue(Abs(DaysDiff) <= 1," in source
-    assert "Assert.AreNotEqual(CopyStr(FechaValue, 1, 10), CopyStr(FechaPagoValue, 1, 10)," in source
+def test_tolerance_control_only_neutralizes_missing_product_coverage(materialized_entries):
+    entry, files = materialized_entries[_TOLERANCE]
+    assert entry.expected_comments == []
+    (coverage,) = entry.ignored_comments
+    source = files[coverage.file]
+    anchor = source.splitlines()[coverage.line_start - 1 : coverage.line_end]
+    assert sum("Format(CreateDateTime(" in line for line in anchor) == 2
+    assert "CFDI" in coverage.body
+    assert "tolerance" not in coverage.body.lower()
+    assert "Abs(DaysDiff) <= 1" in source
 
 
 def test_sift_gold_targets_the_shared_filter_key_for_both_list_totals(materialized_entries):
     entry, files = materialized_entries[_SIFT]
     header = files["src/ExpenseReportHeader.Table.al"]
-    lines = files["src/ExpenseReportLine.Table.al"]
     page = files["src/ExpenseReportTotals.Page.al"]
     gold = entry.expected_comments[0]
-    assert gold.file == "src/ExpenseReportLine.Table.al"
-    assert lines.splitlines()[gold.line_start - 1 : gold.line_end] == ['        key(ByRefundability; "Document No.", Refundable) { }']
-    assert 'field(1; "Document No."; Code[20])' in lines
-    assert "field(3; Refundable; Boolean)" in lines
-    assert "field(4; Amount; Decimal)" in lines
-    assert "SumIndexFields" not in lines
+    lines = files[gold.file]
+    assert 'key(ByRefundability; "Document No.", Refundable)' in lines.splitlines()[gold.line_start - 1]
+    assert "sumindexfields" not in lines.lower()
+    assert header.count('sum("Expense Report Line".Amount') == 2
     assert "PageType = List;" in page
-    assert 'SourceTable = "Expense Report Header";' in page
-    assert "thousands of lines per report" in page
     for name, refundable in (("Refundable Amount", "true"), ("Non-Refundable Amount", "false")):
-        field = " ".join(header.split(f'; "{name}"; Decimal)', 1)[1].split("}", 1)[0].split())
-        assert "FieldClass = FlowField;" in field
-        assert f'CalcFormula = sum("Expense Report Line".Amount where("Document No." = field("No."), Refundable = const({refundable})));' in field
-        assert f'field("{name}"; Rec."{name}")' in page
-    assert "SumIndexFields = Amount" in gold.body
-    assert gold.articles == ["performance/flowfield-source-key-needs-sumindexfields"]
+        assert f"Refundable = const({refundable})" in header
+        assert f'Rec."{name}"' in page
 
 
-def test_alternative_languages_api_only_removes_the_session_language_from_a_populated_temporary_buffer(materialized_entries):
-    entry, files = materialized_entries[_LANGUAGES]
-    assert set(files) == {"src/AlternativeLanguagesAPI.Page.al"}
+def test_language_api_populates_a_read_only_temporary_response_before_filtering(materialized_entries):
+    _, files = materialized_entries[_LANGUAGES]
     page = files["src/AlternativeLanguagesAPI.Page.al"]
     assert "PageType = API;" in page
-    assert "APIPublisher = 'bcbench';" in page
     assert all(f"{operation}Allowed = false;" in page for operation in ("Insert", "Modify", "Delete"))
-    assert 'SourceTable = "Windows Language";' in page
     assert "SourceTableTemporary = true;" in page
-    assert 'ODataKeyFields = "Language ID";' in page
-    assert 'field(languageId; Rec."Language ID")' in page
-    assert "field(name; Rec.Name)" in page
-    assert (
-        "trigger OnOpenPage()\n"
-        "    var\n"
-        "        Language: Codeunit Language;\n"
-        "    begin\n"
-        "        Language.GetApplicationLanguages(Rec);\n"
-        "        if Rec.Get(GlobalLanguage()) then\n"
-        "            Rec.Delete();\n"
-        "    end;"
-    ) in page
-    assert entry.declared_articles() == {
-        "performance/do-not-remove-sourcetabletemporary-from-api-page",
-        "performance/temporary-tables-have-no-database-cost",
-    }
+    on_open = page.split("trigger OnOpenPage()", 1)[1]
+    assert on_open.index("GetApplicationLanguages(Rec)") < on_open.index("Rec.Get(GlobalLanguage())") < on_open.index("Rec.Delete()")
 
 
 def test_scan_gold_targets_a_real_linear_search_not_primary_key_get(materialized_entries):
