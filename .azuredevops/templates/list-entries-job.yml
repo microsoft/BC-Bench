@@ -5,6 +5,9 @@ parameters:
 - name: test_run
   type: boolean
   default: false
+- name: review_suite
+  type: string
+  default: default
 
 jobs:
 - job: list_entries
@@ -12,7 +15,11 @@ jobs:
   steps:
   - template: /.azuredevops/templates/setup-python.yml@self
 
-  - bash: uv run bcbench dataset list --category "${{ parameters.category }}" --step-output entries ${{ iif(parameters.test_run, '--test-run', '') }}
+  - bash: |
+      uv run bcbench dataset list --category "${{ parameters.category }}" --step-output entries \
+        ${{ iif(parameters.test_run, '--test-run', '') }} ${{ iif(eq(parameters.review_suite, 'default'), '', '--review-suite="$REVIEW_SUITE"') }}
+    env:
+      REVIEW_SUITE: ${{ parameters.review_suite }}
     name: dataset
     displayName: List ${{ parameters.category }} entries
     workingDirectory: $(Build.SourcesDirectory)

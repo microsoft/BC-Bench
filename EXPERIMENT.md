@@ -123,7 +123,7 @@ This catches configuration mistakes cheaply. Do not skip it.
 
 ### 4. Single full run
 
-Once the test run passes, do one full-dataset run before committing to repeated runs: queue the pipeline again with **`Test run`** unchecked.
+Once the test run passes, do one full-dataset run before committing to repeated runs: queue the pipeline again with **`Test run`** unchecked and **`Code-review suite`** set to `default`.
 
 Review the summary in the pipeline log. If anything looks off (unexpected errors, scores far from prior baselines), investigate before spending more compute.
 
@@ -138,6 +138,27 @@ Each full run uploads its scores and publishes its `evaluation_summary.json` in 
 - The summarize job prints per-run scores in the pipeline log.
 - Download the pipeline artifacts locally.
 - For deeper analysis, see `notebooks/bug-fix/` and `notebooks/test-generation/`.
+
+## Optional code-review suites
+
+For a fixed subset instead of a random test or full run, select **`code-review`**, uncheck **`Test run`**, and pick a named **`Code-review suite`**. The [manifest](dataset/codereview-suites.json) references ordered IDs in the same [dataset](dataset/codereview.jsonl). The suites overlap by design. All cases are public; none is a holdout.
+
+| Suite | Use |
+|---|---|
+| `canary-v1` | Quick regression check: two changes requiring findings and two clean controls. |
+| `functional-v1` | Upgrade behavior: existing enum values, unreleased schema and obsoletion. Select `functional-v1:<domain>/<slug>` for one exact article within this suite. |
+| `quality-v1` | Repeat comparisons on three positive cases and three controls across upgrade, events, API scope, error handling and performance. A small comparison panel, not an estimate of full-dataset performance. |
+
+Membership reflects the kind of change and available project context, not historical scores. Article selection uses expected-comment and entry-level annotations, not ignored comments. It selects **whole cases** before evaluation; it neither changes scoring nor passes the article or suite to the reviewer. For clean-only selections, inspect incorrect comments rather than recall.
+
+Preview without running a model:
+
+```bash
+uv run bcbench dataset list --category code-review --review-suite canary-v1
+uv run bcbench dataset list --category code-review --review-suite functional-v1:upgrade/enum-values-additive-at-end
+```
+
+Do not combine `--review-suite` with `--test-run` or `--modified-only`. When summarizing locally, pass the same `--review-suite` to `bcbench result summarize`. It requires exactly one result per selected ID. The pipeline keeps `review_suite_summary.json` in the summary artifact, skips Kusto upload, and `bcbench result update` rejects suite summaries. Compare only runs with matching suite names, ordered IDs and SHA-256 of the selected normalized entries. Publish a new suite version when changing membership; keep the pipeline choices in sync.
 
 ---
 

@@ -1,0 +1,21 @@
+{
+  "canary-v1": [
+    "synthetic__upgrade-007",
+    "synthetic__events-ishandled-added-to-shipped-event-01",
+    "synthetic__upgrade-clean-05",
+    "synthetic__error-clean-01"
+  ],
+  "functional-v1": [
+    "synthetic__upgrade-007",
+    "synthetic__upgrade-clean-05",
+    "synthetic__obsolete-clean-01"
+  ],
+  "quality-v1": [
+    "synthetic__upgrade-007",
+    "synthetic__events-ishandled-added-to-shipped-event-01",
+    "synthetic__breaking-scope-creep-unrelated-api-01",
+    "synthetic__upgrade-clean-05",
+    "synthetic__error-clean-01",
+    "synthetic__perf-clean-01"
+  ]
+}

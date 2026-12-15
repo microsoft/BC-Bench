@@ -26,6 +26,18 @@ parameters:
   displayName: Test run (a few random entries; scores are not uploaded)
   type: boolean
   default: true
+- name: review_suite
+  displayName: Code-review suite (uncheck Test run for named suites; no upload)
+  type: string
+  default: default
+  values:
+  - default
+  - canary-v1
+  - functional-v1
+  - functional-v1:upgrade/enum-values-additive-at-end
+  - functional-v1:upgrade/unreleased-schema-change-needs-no-upgrade-path
+  - functional-v1:upgrade/obsoletereason-need-not-restate-removal-version
+  - quality-v1
 - name: bcquality
   displayName: Load the BCQuality plugin (https://github.com/microsoft/BCQuality)
   type: boolean
@@ -90,6 +102,7 @@ extends:
           category: ${{ parameters.category }}
           model: ${{ parameters.model }}
           test_run: ${{ parameters.test_run }}
+          review_suite: ${{ parameters.review_suite }}
           bcquality: ${{ iif(parameters.bcquality, parameters.bcquality_revision, '') }}
           al_mcp: ${{ parameters.al_mcp }}
           al_lsp: ${{ parameters.al_lsp }}

@@ -6,6 +6,7 @@ from typing import Annotated, Literal
 import typer
 from bcbench_core.container import ContainerConfig
 
+from bcbench.dataset.review_suites import ReviewSuite
 from bcbench.types import AgentConfig, AgentRuntimeConfig, EvaluationCategory, PluginConfig
 
 # Type aliases for cleaner command signatures
@@ -33,6 +34,20 @@ ContainerMcpUrl = Annotated[str | None, typer.Option(envvar="BC_MCP_URL", help="
 ContainerCompany = Annotated[str, typer.Option(envvar="BC_COMPANY", help="BC company name")]
 
 EvaluationCategoryOption = Annotated[EvaluationCategory, typer.Option(help="Category of evaluation to perform")]
+
+ReviewSuiteOption = Annotated[str | None, typer.Option(help="Versioned code-review suite, e.g. canary-v1 or functional-v1:domain/article")]
+
+
+def resolve_review_suite(category: EvaluationCategory, name: str | None) -> ReviewSuite | None:
+    if name is None:
+        return None
+    if category != EvaluationCategory.CODE_REVIEW:
+        raise typer.BadParameter("Requires --category code-review", param_hint="--review-suite")
+    try:
+        return ReviewSuite.resolve(name, category.dataset_path())
+    except (OSError, ValueError) as error:
+        raise typer.BadParameter(str(error), param_hint="--review-suite") from error
+
 
 BCQUALITY_PLUGIN_NAME = "BCQuality"
 BCQUALITY_PINNED = "pinned"
