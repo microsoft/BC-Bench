@@ -6,13 +6,17 @@ Standalone scripts for downloading and analyzing GitHub Actions artifacts.
 
 Compare **already scored** code-review runs locally. No model calls, rescoring or uploads.
 Extract each `bcbench result summarize` artifact into its own directory containing
-`evaluation_summary.json` and `bceval_results.jsonl`. Keep the exact dataset JSONL snapshot
-and a study manifest beside the directories, outside source control. The paths below are
-relative to the manifest. Pick the quality requirements **before** comparing; these are examples.
+`review_suite_summary.json` and `bceval_results.jsonl`. Copy the **name** (including any
+article filter) and **content_sha256** from `review_suite` into the study manifest, not the
+dataset itself. Keep all artifacts outside source control. Paths are relative to the manifest.
+Choose the quality requirements **before** comparing; the digest and limits below are examples.
 
 ```json
 {
-  "dataset": "suite.jsonl",
+  "suite": {
+    "name": "quality-v1",
+    "content_sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+  },
   "repeats": 2,
   "min_f1": 0.5,
   "min_recall": 0.6,
@@ -29,21 +33,31 @@ relative to the manifest. Pick the quality requirements **before** comparing; th
 uv run python tools\compare_code_review.py C:\study\study.json > C:\study\comparison.md
 ```
 
-- Use the exact model names in the summaries. List only planned runs, in the same repeat order for each arm.
+- For **full runs** use `evaluation_summary.json` instead, and replace `suite` with
+  `{"total": 145, "task_set_id": "<64 hex digits>"}` from a known complete reference.
+  Calculate the ID with `bcbench.results.review_comparison.task_set_id(instance_results, total)`
+  using the corresponding summary fields. This hashes sorted IDs, **not content**. Do not mix
+  named and full runs. Verify the source commit, prompts and ignored findings yourself; these
+  are not proven by a task-set ID or branch name.
+- Use the exact model names in the summaries. List only planned runs; repeat order does not matter.
   Use `null` for a missing run; never substitute a diagnostic replicate. Only listed directories are read.
   Use separate manifests for different suites, benchmark versions, judges, harness versions/settings,
-  branches or BCQuality revisions. Verify the source commit and any settings not recorded by the artifacts
-  (including prompts and ignored findings) yourself. A branch name is not a commit pin.
-- Every run must agree with its export. Entries are checked against the declared suite by ID, patch
-  and expected output. Missing, failed or invalid reviews leave the arm visible but **unranked**:
+  branches or BCQuality revisions.
+- Every run must agree with its export. Named selections must agree on ordered IDs and content digest.
+  Patches and expected output must match across runs. Missing, failed or invalid reviews leave the arm visible but **unranked**:
   no partial averages, reduced intersection or lift from surviving repeats.
-- Macro F1 weights entries equally. The paired change compares the same entries within each repeat,
-  then averages those changes. BCQuality **on** means configured, not necessarily used. The change
-  is descriptive, not a significance test. Hits and expected findings
-  are summed over repeats for recall. Noisy clean cases have no expected findings and at least one
-  unmatched, non-ignored comment. Unmatched comments may still be useful findings.
+- Macro F1 weights tasks equally. Average each task's F1 over runs separately for on and off,
+  then subtract off from on. The 95% BCa bootstrap interval resamples these **paired task differences**,
+  not individual reviews or runs. It describes sensitivity to the task sample conditional on these runs,
+  not reproducibility across model runs. The min-to-max range of run means shows observed variation.
+  Constant differences or fewer than two tasks give no interval. Tiny, overlapping or hand-picked suites
+  are diagnostics, not evidence of generalization. BCQuality **on** means configured, not necessarily used.
+- Hits and expected findings are summed over repeats for recall. Noisy clean cases have no expected
+  findings and at least one unmatched, non-ignored comment. Unmatched comments may still be useful findings.
 - The frontier compares higher macro F1 and lower mean agent AI credits per review among configurations
-  meeting all three limits. Both clean and positive cases are required. Agent credits exclude judging.
+  meeting all three limits. Both clean and positive cases are required for the frontier and paired change.
+  Clean-only suites report noise, not recall or F1. Article filters must also be marked eligible to show
+  a paired change. This measures the whole plugin on those cases, not the isolated article. Agent credits exclude judging.
   Incomplete credits or latency give `n/a` for that mean; missing credits prevent cost ranking, not quality
   comparisons. Zero exported latency means unavailable; explicitly recorded zero credits count as zero.
 

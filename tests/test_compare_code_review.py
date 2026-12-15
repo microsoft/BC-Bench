@@ -1,15 +1,16 @@
 import json
+from hashlib import sha256
 from unittest.mock import patch
 
 import pytest
 from bcbench_core.agent.experiment import ExperimentConfiguration
 from bcbench_core.agent.metrics import AgentMetrics
 
+from bcbench.analysis.code_review_comparison import compare
 from bcbench.results.bceval_export import write_bceval_results
 from bcbench.results.codereview import CodeReviewResultSummary
 from bcbench.types import EvaluationCategory
 from tests.conftest import create_codereview_entry, create_codereview_result
-from tools.compare_code_review import compare
 
 
 @pytest.fixture
@@ -19,7 +20,9 @@ def study(tmp_path):
     dataset = tmp_path / "suite.jsonl"
     dataset.write_text("\n".join(entry.model_dump_json() for entry in (positive, clean)), encoding="utf-8")
 
-    def run(name, *, model="one", revision=None, hit=True, noisy=False, cost=1.0, clean_cost=1.0, missing=False, invalid=False, failed=False, lsp=False):
+    pin = {"name": "quality-v1", "content_sha256": "c" * 64}
+
+    def run(name, *, model="one", revision=None, hit=True, noisy=False, cost=1.0, clean_cost=1.0, missing=False, invalid=False, failed=False, lsp=False, full=False, clean_only=False):
         folder = tmp_path / name
         folder.mkdir()
         first = create_codereview_result(
@@ -39,10 +42,25 @@ def study(tmp_path):
         )
         if failed:
             first.error_message = "private failure details"
-        results = [first] if missing else [second, first]
+        results = [second] if clean_only else [first] if missing else [second, first]
         for result in results:
             result.experiment = ExperimentConfiguration(plugins=[f"BCQuality@{revision}"] if revision else None, al_lsp_enabled=lsp)
-        CodeReviewResultSummary.from_results(results, name).save(folder, "evaluation_summary.json")
+        summary = CodeReviewResultSummary.from_results(results, name)
+        if full:
+            summary.save(folder, "evaluation_summary.json")
+        else:
+            ids = [clean.instance_id] if clean_only else [positive.instance_id, clean.instance_id]
+            selection = {
+                **pin,
+                "scope": "suite",
+                "instance_ids": ids,
+                "task_set_id": sha256(json.dumps(sorted(ids)).encode()).hexdigest(),
+                "recall_defined": not clean_only,
+            }
+            payload = summary.to_dict()
+            if clean_only:
+                payload.update({"recall": None, "macro_recall": None, "f1": None, "macro_f1": None})
+            (folder / "review_suite_summary.json").write_text(json.dumps({"review_suite": selection, "summary": payload}), encoding="utf-8")
         with patch.object(EvaluationCategory, "dataset_path", return_value=dataset):
             write_bceval_results(list(results), folder, name, "bceval_results.jsonl", EvaluationCategory.CODE_REVIEW)
         return name
@@ -50,7 +68,7 @@ def study(tmp_path):
     def report(*arms, repeats=1, **gates):
         manifest = tmp_path / "study.json"
         spec = {
-            "dataset": dataset.name,
+            "suite": pin,
             "repeats": repeats,
             "min_f1": 0.4,
             "min_recall": 0.25,
@@ -73,7 +91,9 @@ def test_matched_repeats_use_scored_artifacts_and_ignore_unlisted_diagnostics(st
 
     assert "| one | off | 4/4 | 0 | 0 | 0 | 0.4167 | 1/4 | 0.2500 | 1/2 | 2 | 1.0000 | 3.0000 | frontier |" in markdown
     assert "| one | on | 4/4 | 0 | 0 | 0 | 0.8333 | 2/4 | 0.5000 | 0/2 | 0 | 2.0000 | 3.0000 | frontier |" in markdown
-    assert "| one | +0.3333, +0.5000 | +0.4167 | 1.0000 |" in markdown
+    assert "| one | 0.3333 to 0.5000 | 0.8333 to 0.8333 | +0.4167 | [+" in markdown
+    assert markdown == report(("one", False, off[::-1]), ("one", True, on), repeats=2)
+    assert "95% task interval" in markdown
     assert "sample__review" not in markdown
 
 
@@ -142,10 +162,59 @@ def test_rejects_mixed_row_provenance(study, tmp_path, field):
 
 def test_rejects_same_ids_with_changed_patch(study, tmp_path):
     run, report = study
-    folder = run("first")
-    dataset = tmp_path / "suite.jsonl"
-    rows = [json.loads(line) for line in dataset.read_text(encoding="utf-8").splitlines()]
-    rows[0]["patch"] += "changed"
-    dataset.write_text("\n".join(map(json.dumps, rows)), encoding="utf-8")
+    folders = [run("first"), run("second")]
+    export = tmp_path / folders[1] / "bceval_results.jsonl"
+    rows = [json.loads(line) for line in export.read_text(encoding="utf-8").splitlines()]
+    rows[0]["input"] += "changed"
+    export.write_text("\n".join(map(json.dumps, rows)), encoding="utf-8")
     with pytest.raises(ValueError, match="suite input"):
+        report(("one", False, folders), repeats=2)
+
+
+@pytest.mark.parametrize("changed", [{"name": "quality-v2"}, {"content_sha256": "b" * 64}, {"task_set_id": "b" * 64}, {"instance_ids": ["x", "x"]}])
+def test_named_suite_requires_pinned_selection_and_verified_membership(study, tmp_path, changed):
+    run, report = study
+    folder = run("first")
+    artifact = tmp_path / folder / "review_suite_summary.json"
+    data = json.loads(artifact.read_text(encoding="utf-8"))
+    data["review_suite"].update(changed)
+    artifact.write_text(json.dumps(data), encoding="utf-8")
+    with pytest.raises(ValueError, match="suite"):
         report(("one", False, [folder]))
+
+
+def test_full_run_pin_is_not_a_suite_content_hash(study, tmp_path):
+    run, report = study
+    folder = run("full", full=True)
+    summary = json.loads((tmp_path / folder / "evaluation_summary.json").read_text(encoding="utf-8"))
+    task_hash = sha256(json.dumps(sorted(summary["instance_results"])).encode()).hexdigest()
+    markdown = report(("one", False, [folder]), suite={"total": 2, "task_set_id": task_hash})
+    assert "Full runs (no content pin)" in markdown
+    with pytest.raises(ValueError, match="wrong task set"):
+        report(("one", False, [folder]), suite={"total": 2, "task_set_id": "a" * 64})
+    with pytest.raises(ValueError, match="expected only a named suite"):
+        report(("one", False, [folder]))
+
+
+def test_clean_only_suite_reports_noise_without_recall_f1_or_lift(study):
+    run, report = study
+    off = run("off", clean_only=True, noisy=True)
+    on = run("on", revision="a" * 40, clean_only=True)
+    markdown = report(("one", False, [off]), ("one", True, [on]))
+    assert "n/a | 0/0 | n/a | 1/1 | 1 |" in markdown
+    assert "missing stratum" in markdown
+    assert "| one | n/a | n/a | n/a | insufficient data |" in markdown
+
+
+def test_article_filter_requires_explicit_eligibility_for_effect(study, tmp_path):
+    run, report = study
+    off = run("off")
+    on = run("on", revision="a" * 40)
+    pin = {"name": "quality-v1:sample/topic", "content_sha256": "c" * 64}
+    for folder in (off, on):
+        artifact = tmp_path / folder / "review_suite_summary.json"
+        data = json.loads(artifact.read_text(encoding="utf-8"))
+        data["review_suite"].update(pin, article_effect_eligible=False)
+        artifact.write_text(json.dumps(data), encoding="utf-8")
+    markdown = report(("one", False, [off]), ("one", True, [on]), suite=pin)
+    assert "| one | one run | one run | n/a | insufficient data |" in markdown
