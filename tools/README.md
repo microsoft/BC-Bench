@@ -2,6 +2,51 @@
 
 Standalone scripts for downloading and analyzing GitHub Actions artifacts.
 
+## `compare_code_review.py`
+
+Compare **already scored** code-review runs locally. No model calls, rescoring or uploads.
+Extract each `bcbench result summarize` artifact into its own directory containing
+`evaluation_summary.json` and `bceval_results.jsonl`. Keep the exact dataset JSONL snapshot
+and a study manifest beside the directories, outside source control. The paths below are
+relative to the manifest. Pick the quality requirements **before** comparing; these are examples.
+
+```json
+{
+  "dataset": "suite.jsonl",
+  "repeats": 2,
+  "min_f1": 0.5,
+  "min_recall": 0.6,
+  "max_clean_noise": 0.2,
+  "arms": [
+    {"model": "model-a", "bcquality": false, "runs": ["a-off-1", "a-off-2"]},
+    {"model": "model-a", "bcquality": true, "runs": ["a-on-1", "a-on-2"]},
+    {"model": "model-b", "bcquality": false, "runs": ["b-off-1", null]}
+  ]
+}
+```
+
+```powershell
+uv run python tools\compare_code_review.py C:\study\study.json > C:\study\comparison.md
+```
+
+- Use the exact model names in the summaries. List only planned runs, in the same repeat order for each arm.
+  Use `null` for a missing run; never substitute a diagnostic replicate. Only listed directories are read.
+  Use separate manifests for different suites, benchmark versions, judges, harness versions/settings,
+  branches or BCQuality revisions. Verify the source commit and any settings not recorded by the artifacts
+  (including prompts and ignored findings) yourself. A branch name is not a commit pin.
+- Every run must agree with its export. Entries are checked against the declared suite by ID, patch
+  and expected output. Missing, failed or invalid reviews leave the arm visible but **unranked**:
+  no partial averages, reduced intersection or lift from surviving repeats.
+- Macro F1 weights entries equally. The paired change compares the same entries within each repeat,
+  then averages those changes. BCQuality **on** means configured, not necessarily used. The change
+  is descriptive, not a significance test. Hits and expected findings
+  are summed over repeats for recall. Noisy clean cases have no expected findings and at least one
+  unmatched, non-ignored comment. Unmatched comments may still be useful findings.
+- The frontier compares higher macro F1 and lower mean agent AI credits per review among configurations
+  meeting all three limits. Both clean and positive cases are required. Agent credits exclude judging.
+  Incomplete credits or latency give `n/a` for that mean; missing credits prevent cost ranking, not quality
+  comparisons. Zero exported latency means unavailable; explicitly recorded zero credits count as zero.
+
 ## `altest/`
 
 Scripts for analyzing AL test results from BC-Bench GitHub Actions runs:
