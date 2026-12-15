@@ -2,8 +2,9 @@ from pathlib import Path
 
 from bcbench_core.agent.metrics import AgentMetrics
 
+from bcbench.categories.code_review import CodeReviewEntry
 from bcbench.categories.ext_request_advisor import ExtRequestAdvisorEntry
-from bcbench.dataset import BugFixEntry, CodeReviewEntry, DataQueryEntry, ExtRequestImplementEntry, ExtRequestTriageEntry
+from bcbench.dataset import BugFixEntry, DataQueryEntry, ExtRequestImplementEntry, ExtRequestTriageEntry
 from bcbench.dataset.codereview import ReviewComment, Severity
 from bcbench.types import AgentConfig, EvaluationCategory, HarnessName
 

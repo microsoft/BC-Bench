@@ -1,11 +1,9 @@
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Annotated, Self, override
+from typing import Annotated, override
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
-
-from bcbench.dataset.dataset_entry import EntryMetadata, RepoGroundedEntry
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 # BCQuality knowledge article id, formatted as `<domain>/<slug>` (e.g. `security/hardcoded-secret`).
 ArticleId = Annotated[str, Field(pattern=r"^[a-z0-9][a-z0-9-]*/[a-z0-9][a-z0-9-]*$")]
@@ -87,64 +85,3 @@ class ReviewComment(BaseModel):
         if self.line_end and self.line_end != self.line_start:
             loc += f"-{self.line_end}"
         return f"[{self.severity_label}] {loc}: {self.body}"
-
-
-class CodeReviewEntryMetadata(EntryMetadata):
-    """Code-review-specific entry metadata."""
-
-    # BCQuality knowledge articles this entry exercises as `<domain>/<slug>`. Primarily
-    # for false-positive-guard entries (expected_comments=[]) that test an article by
-    # omission and thus have no per-comment `articles` to carry the association.
-    articles: list[ArticleId] = Field(default_factory=list)
-
-
-class CodeReviewEntry(RepoGroundedEntry):
-    """Dataset entry for the code-review category."""
-
-    metadata: CodeReviewEntryMetadata = Field(default_factory=CodeReviewEntryMetadata)
-
-    expected_comments: list[ReviewComment] = Field(default_factory=list)
-    # Comments that are acceptable but not required. If the agent raises a matching
-    # comment it is neither rewarded (recall) nor penalized (precision) -- it is dropped
-    # from scoring. Use for legitimate-but-debatable or out-of-scope findings that should
-    # not force recall yet must not count as false positives. Expected comments take
-    # precedence, so a generated comment is only ever neutralized after expected matching.
-    ignored_comments: list[ReviewComment] = Field(default_factory=list)
-
-    @model_validator(mode="after")
-    def _validate_article_annotations(self) -> Self:
-        """Keep per-comment and entry-level article annotations complementary.
-
-        `metadata.articles` carries the article association for findings no expected
-        comment covers (e.g. false-positive-guard entries whose `expected_comments` is
-        empty). An article already declared on a comment must not be repeated at entry
-        level, so the two annotation sources cannot silently drift apart.
-        """
-        comment_articles = {article for c in self.expected_comments for article in c.articles}
-        overlap = comment_articles & set(self.metadata.articles)
-        if overlap:
-            raise ValueError(
-                f"{self.instance_id}: article(s) {sorted(overlap)} declared both per-comment "
-                "and in metadata.articles; entry-level metadata.articles is only for articles "
-                "no expected comment already carries"
-            )
-        return self
-
-    @override
-    def get_task(self) -> str:
-        return self.patch
-
-    @override
-    def get_expected_output(self) -> str:
-        return "\n".join(str(c) for c in self.expected_comments)
-
-    def declared_articles(self) -> set[ArticleId]:
-        """BCQuality articles this entry is annotated against.
-
-        Union of every expected comment's `articles` and the entry-level
-        `metadata.articles` (which carries the association for false-positive-guard
-        entries whose `expected_comments` is empty).
-        """
-        articles = {article for c in self.expected_comments for article in c.articles}
-        articles.update(self.metadata.articles)
-        return articles

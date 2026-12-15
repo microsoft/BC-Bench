@@ -3,10 +3,9 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from bcbench.categories.code_review import CodeReviewCategory
+from bcbench.categories.code_review import CodeReviewCategory, CodeReviewEntry
 from bcbench.commands import evaluate as evaluate_commands
 from bcbench.commands import run as run_commands
-from bcbench.dataset.codereview import CodeReviewEntry
 from bcbench.types import EvaluationCategory, HarnessName
 
 

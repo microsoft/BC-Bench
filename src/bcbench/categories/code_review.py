@@ -5,14 +5,16 @@ No BC container. Generated comments are matched against the entry's expected and
 
 import logging
 from pathlib import Path
-from typing import override
+from typing import Self, override
 
 from bcbench_core.agent.harness import AgentResult
 from bcbench_core.evaluation import Category
 from bcbench_core.git import apply_patch, fetch_commit_if_missing
+from pydantic import Field, model_validator
 
 from bcbench.categories.definition import CategoryDefinition
-from bcbench.dataset.codereview import CodeReviewEntry, ReviewComment
+from bcbench.dataset.codereview import ArticleId, ReviewComment
+from bcbench.dataset.dataset_entry import EntryMetadata, RepoGroundedEntry
 from bcbench.evaluate.codereview_judge import judge_expected_and_ignored
 from bcbench.evaluate.review_parsing import parse_review_output
 from bcbench.operations import setup_repo_prebuild
@@ -22,9 +24,70 @@ from bcbench.types import EvaluationCategory, EvaluationContext
 
 logger = logging.getLogger(__name__)
 
-__all__ = ["DEFINITION", "REVIEW_OUTPUT_FILE", "CodeReviewCategory"]
+__all__ = ["DEFINITION", "REVIEW_OUTPUT_FILE", "CodeReviewCategory", "CodeReviewEntry", "CodeReviewEntryMetadata"]
 
 REVIEW_OUTPUT_FILE = "review.json"
+
+
+class CodeReviewEntryMetadata(EntryMetadata):
+    """Code-review-specific entry metadata."""
+
+    # BCQuality knowledge articles this entry exercises as `<domain>/<slug>`. Primarily
+    # for false-positive-guard entries (expected_comments=[]) that test an article by
+    # omission and thus have no per-comment `articles` to carry the association.
+    articles: list[ArticleId] = Field(default_factory=list)
+
+
+class CodeReviewEntry(RepoGroundedEntry):
+    """Dataset entry for the code-review category."""
+
+    metadata: CodeReviewEntryMetadata = Field(default_factory=CodeReviewEntryMetadata)
+
+    expected_comments: list[ReviewComment] = Field(default_factory=list)
+    # Comments that are acceptable but not required. If the agent raises a matching
+    # comment it is neither rewarded (recall) nor penalized (precision) -- it is dropped
+    # from scoring. Use for legitimate-but-debatable or out-of-scope findings that should
+    # not force recall yet must not count as false positives. Expected comments take
+    # precedence, so a generated comment is only ever neutralized after expected matching.
+    ignored_comments: list[ReviewComment] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _validate_article_annotations(self) -> Self:
+        """Keep per-comment and entry-level article annotations complementary.
+
+        `metadata.articles` carries the article association for findings no expected
+        comment covers (e.g. false-positive-guard entries whose `expected_comments` is
+        empty). An article already declared on a comment must not be repeated at entry
+        level, so the two annotation sources cannot silently drift apart.
+        """
+        comment_articles = {article for c in self.expected_comments for article in c.articles}
+        overlap = comment_articles & set(self.metadata.articles)
+        if overlap:
+            raise ValueError(
+                f"{self.instance_id}: article(s) {sorted(overlap)} declared both per-comment "
+                "and in metadata.articles; entry-level metadata.articles is only for articles "
+                "no expected comment already carries"
+            )
+        return self
+
+    @override
+    def get_task(self) -> str:
+        return self.patch
+
+    @override
+    def get_expected_output(self) -> str:
+        return "\n".join(str(c) for c in self.expected_comments)
+
+    def declared_articles(self) -> set[ArticleId]:
+        """BCQuality articles this entry is annotated against.
+
+        Union of every expected comment's `articles` and the entry-level
+        `metadata.articles` (which carries the association for false-positive-guard
+        entries whose `expected_comments` is empty).
+        """
+        articles = {article for c in self.expected_comments for article in c.articles}
+        articles.update(self.metadata.articles)
+        return articles
 
 
 class CodeReviewCategory(Category[EvaluationContext[CodeReviewEntry], CodeReviewResult]):

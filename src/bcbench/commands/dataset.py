@@ -7,9 +7,10 @@ from typing import Annotated
 import typer
 from bcbench_core.ci import job_matrix, write_step_outputs
 
+from bcbench.categories.code_review import CodeReviewEntry
 from bcbench.cli_options import EvaluationCategoryOption
 from bcbench.config import get_config
-from bcbench.dataset import BaseDatasetEntry, CodeReviewEntry, RepoGroundedEntry
+from bcbench.dataset import BaseDatasetEntry, RepoGroundedEntry
 from bcbench.dataset.dataset_entry import _BugFixTestGenBase
 from bcbench.types import EvaluationCategory
 

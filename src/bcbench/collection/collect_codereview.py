@@ -33,8 +33,9 @@ import logging
 from pathlib import Path
 from typing import Any, cast
 
+from bcbench.categories.code_review import CodeReviewEntry, CodeReviewEntryMetadata
 from bcbench.collection.gh_client import GHClient
-from bcbench.dataset import CodeReviewEntry, CodeReviewEntryMetadata, ReviewComment, Severity
+from bcbench.dataset import ReviewComment, Severity
 from bcbench.exceptions import CollectionError
 
 logger = logging.getLogger(__name__)

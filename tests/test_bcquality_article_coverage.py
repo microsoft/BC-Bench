@@ -11,8 +11,9 @@ from bcbench.analysis.bcquality_article_coverage import (
     enumerate_inventory,
     resolve_bcquality_root,
 )
-from bcbench.dataset import CodeReviewEntry, ReviewComment
-from bcbench.dataset.codereview import ArticleId, CodeReviewEntryMetadata
+from bcbench.categories.code_review import CodeReviewEntry, CodeReviewEntryMetadata
+from bcbench.dataset import ReviewComment
+from bcbench.dataset.codereview import ArticleId
 
 _BASE_COMMIT = "70fd0246a0a4dbc72cb183ca719106722c03be4d"
 

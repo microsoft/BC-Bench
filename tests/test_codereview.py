@@ -11,9 +11,8 @@ from bcbench_core.agent.harness import AgentRequest, AgentResult
 from bcbench_core.evaluation import evaluate_task
 from bcbench_core.exceptions import AgentError, AgentTimeoutError
 
-from bcbench.categories.code_review import DEFINITION, REVIEW_OUTPUT_FILE, CodeReviewCategory
+from bcbench.categories.code_review import DEFINITION, REVIEW_OUTPUT_FILE, CodeReviewCategory, CodeReviewEntry
 from bcbench.config import get_config
-from bcbench.dataset import CodeReviewEntry
 from bcbench.dataset.codereview import ReviewComment, Severity
 from bcbench.evaluate.codereview_judge import LLMJudgeError, _parse_judge_results, judge_expected_and_ignored, judge_verdicts
 from bcbench.evaluate.review_parsing import parse_review_output
