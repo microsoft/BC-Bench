@@ -190,8 +190,6 @@ class EvaluationCategory(StrEnum):
                 return get_config().paths.dataset_dir / "bcbench.jsonl"
             case EvaluationCategory.TEST_GENERATION:
                 return get_config().paths.dataset_dir / "bcbench.jsonl"
-            case EvaluationCategory.CODE_REVIEW:
-                return get_config().paths.dataset_dir / "codereview.jsonl"
             case EvaluationCategory.DATA_QUERY:
                 return get_config().paths.dataset_dir / "dataquery.jsonl"
             case EvaluationCategory.EXT_REQUEST_IMPLEMENT:
@@ -203,7 +201,7 @@ class EvaluationCategory(StrEnum):
 
     @property
     def entry_class(self) -> type[BaseDatasetEntry]:
-        from bcbench.dataset import BugFixEntry, CodeReviewEntry, DataQueryEntry, ExtRequestImplementEntry, ExtRequestTriageEntry, TestGenEntry
+        from bcbench.dataset import BugFixEntry, DataQueryEntry, ExtRequestImplementEntry, ExtRequestTriageEntry, TestGenEntry
 
         if (definition := self.definition) is not None:
             return definition.base_entry_type
@@ -213,8 +211,6 @@ class EvaluationCategory(StrEnum):
                 return BugFixEntry
             case EvaluationCategory.TEST_GENERATION:
                 return TestGenEntry
-            case EvaluationCategory.CODE_REVIEW:
-                return CodeReviewEntry
             case EvaluationCategory.DATA_QUERY:
                 return DataQueryEntry
             case EvaluationCategory.EXT_REQUEST_IMPLEMENT:
@@ -228,7 +224,6 @@ class EvaluationCategory(StrEnum):
     def result_class(self) -> type[BaseEvaluationResult]:
         from bcbench.results.base import ExecutionBasedEvaluationResult, JudgeBasedEvaluationResult
         from bcbench.results.bugfix import BugFixResult
-        from bcbench.results.codereview import CodeReviewResult
         from bcbench.results.testgeneration import TestGenerationResult
 
         if (definition := self.definition) is not None:
@@ -239,8 +234,6 @@ class EvaluationCategory(StrEnum):
                 return BugFixResult
             case EvaluationCategory.TEST_GENERATION:
                 return TestGenerationResult
-            case EvaluationCategory.CODE_REVIEW:
-                return CodeReviewResult
             case EvaluationCategory.DATA_QUERY:
                 return ExecutionBasedEvaluationResult
             case EvaluationCategory.EXT_REQUEST_IMPLEMENT:
@@ -253,7 +246,6 @@ class EvaluationCategory(StrEnum):
     @property
     def summary_class(self) -> type[EvaluationResultSummary]:
         """Returns the EvaluationResultSummary subclass for this category."""
-        from bcbench.results.codereview import CodeReviewResultSummary
         from bcbench.results.summary import ExecutionBasedEvaluationResultSummary, JudgeBasedEvaluationResultSummary
 
         if (definition := self.definition) is not None:
@@ -264,8 +256,6 @@ class EvaluationCategory(StrEnum):
                 return ExecutionBasedEvaluationResultSummary
             case EvaluationCategory.TEST_GENERATION:
                 return ExecutionBasedEvaluationResultSummary
-            case EvaluationCategory.CODE_REVIEW:
-                return CodeReviewResultSummary
             case EvaluationCategory.DATA_QUERY:
                 return ExecutionBasedEvaluationResultSummary
             case EvaluationCategory.EXT_REQUEST_IMPLEMENT:
@@ -278,7 +268,7 @@ class EvaluationCategory(StrEnum):
     @property
     def aggregate_class(self) -> type[LeaderboardAggregate]:
         """Returns the LeaderboardAggregate subclass for this category, used for aggregating multiple runs on the same benchmark/model/agent combination."""
-        from bcbench.results.leaderboard import CodeReviewLeaderboardAggregate, ExecutionBasedLeaderboardAggregate, JudgeBasedLeaderboardAggregate
+        from bcbench.results.leaderboard import ExecutionBasedLeaderboardAggregate, JudgeBasedLeaderboardAggregate
 
         if (definition := self.definition) is not None:
             return definition.aggregate_type
@@ -288,8 +278,6 @@ class EvaluationCategory(StrEnum):
                 return ExecutionBasedLeaderboardAggregate
             case EvaluationCategory.TEST_GENERATION:
                 return ExecutionBasedLeaderboardAggregate
-            case EvaluationCategory.CODE_REVIEW:
-                return CodeReviewLeaderboardAggregate
             case EvaluationCategory.DATA_QUERY:
                 return ExecutionBasedLeaderboardAggregate
             case EvaluationCategory.EXT_REQUEST_IMPLEMENT:
@@ -303,7 +291,6 @@ class EvaluationCategory(StrEnum):
         # Transitional: removed with the pipelines once every category is migrated
         from bcbench.evaluate import (
             BugFixPipeline,
-            CodeReviewPipeline,
             DataQueryPipeline,
             ExtRequestImplementPipeline,
             ExtRequestTriagePipeline,
@@ -318,8 +305,6 @@ class EvaluationCategory(StrEnum):
                 return BugFixPipeline()
             case EvaluationCategory.TEST_GENERATION:
                 return TestGenerationPipeline(agent_config.prompt.test_generation_input)
-            case EvaluationCategory.CODE_REVIEW:
-                return CodeReviewPipeline()
             case EvaluationCategory.DATA_QUERY:
                 return DataQueryPipeline()
             case EvaluationCategory.EXT_REQUEST_IMPLEMENT:
@@ -347,8 +332,6 @@ class EvaluationCategory(StrEnum):
         match self:
             case EvaluationCategory.BUG_FIX | EvaluationCategory.TEST_GENERATION | EvaluationCategory.DATA_QUERY:
                 return None
-            case EvaluationCategory.CODE_REVIEW:
-                return judge.code_review_model
             case EvaluationCategory.EXT_REQUEST_IMPLEMENT | EvaluationCategory.EXT_REQUEST_TRIAGE:
                 return judge.lm_checklist_model
 
@@ -369,8 +352,6 @@ class EvaluationCategory(StrEnum):
                 return ["resolution_rate", "build_rate"]
             case EvaluationCategory.TEST_GENERATION:
                 return ["resolution_rate", "build_rate", "pre_patch_failed_rate", "post_patch_passed_rate"]
-            case EvaluationCategory.CODE_REVIEW:
-                return ["precision_score", "recall_score", "f1_score", "valid_review_output"]
             case EvaluationCategory.DATA_QUERY:
                 return ["resolution_rate", "build_rate"]
             case EvaluationCategory.EXT_REQUEST_IMPLEMENT:
@@ -389,8 +370,6 @@ class EvaluationCategory(StrEnum):
         match self:
             case EvaluationCategory.BUG_FIX | EvaluationCategory.TEST_GENERATION:
                 return "ResolutionRate"
-            case EvaluationCategory.CODE_REVIEW:
-                return "F1Score"
             case EvaluationCategory.EXT_REQUEST_IMPLEMENT | EvaluationCategory.EXT_REQUEST_TRIAGE:
                 return "test_passed"
             case EvaluationCategory.DATA_QUERY:
@@ -407,7 +386,7 @@ class EvaluationCategory(StrEnum):
         match self:
             case EvaluationCategory.BUG_FIX | EvaluationCategory.TEST_GENERATION | EvaluationCategory.DATA_QUERY:
                 return True
-            case EvaluationCategory.CODE_REVIEW | EvaluationCategory.EXT_REQUEST_IMPLEMENT | EvaluationCategory.EXT_REQUEST_TRIAGE:
+            case EvaluationCategory.EXT_REQUEST_IMPLEMENT | EvaluationCategory.EXT_REQUEST_TRIAGE:
                 return False
 
         raise ValueError(f"Unknown evaluation category: {self}")
@@ -422,7 +401,7 @@ class EvaluationCategory(StrEnum):
         match self:
             case EvaluationCategory.DATA_QUERY:
                 return False
-            case EvaluationCategory.BUG_FIX | EvaluationCategory.TEST_GENERATION | EvaluationCategory.CODE_REVIEW | EvaluationCategory.EXT_REQUEST_IMPLEMENT | EvaluationCategory.EXT_REQUEST_TRIAGE:
+            case EvaluationCategory.BUG_FIX | EvaluationCategory.TEST_GENERATION | EvaluationCategory.EXT_REQUEST_IMPLEMENT | EvaluationCategory.EXT_REQUEST_TRIAGE:
                 return True
 
         raise ValueError(f"Unknown evaluation category: {self}")

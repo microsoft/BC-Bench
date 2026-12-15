@@ -2,6 +2,7 @@
 
 from typing import Any
 
+from bcbench.categories.code_review import DEFINITION as CODE_REVIEW
 from bcbench.categories.definition import CategoryDefinition
 from bcbench.categories.ext_request_advisor import DEFINITION as EXT_REQUEST_ADVISOR
 from bcbench.types import EvaluationCategory
@@ -15,6 +16,8 @@ def category_definition(category: EvaluationCategory) -> CategoryDefinition[Any]
     Returns None for categories still served by `EvaluationCategory` and `EvaluationPipeline` (transitional: becomes exhaustive once all are migrated).
     """
     match category:
+        case EvaluationCategory.CODE_REVIEW:
+            return CODE_REVIEW
         case EvaluationCategory.EXT_REQUEST_ADVISOR:
             return EXT_REQUEST_ADVISOR
         case _:
