@@ -38,7 +38,15 @@ class ReviewSuite(BaseModel):
     article_effect_eligible: bool
 
     @classmethod
-    def resolve(cls, name: str, dataset_path: Path) -> Self:
+    def export(cls, name: str, dataset_path: Path, output: Path) -> Self:
+        suite, data = cls.resolve(name, dataset_path)
+        output.mkdir(parents=True, exist_ok=False)
+        (output / "codereview.jsonl").write_bytes(data)
+        (output / "review_suite.json").write_bytes((suite.model_dump_json(indent=2) + "\n").encode())
+        return suite
+
+    @classmethod
+    def resolve(cls, name: str, dataset_path: Path) -> tuple[Self, bytes]:
         manifest = dataset_path.with_name("codereview-suites.json")
         suites = _MANIFEST.validate_json(manifest.read_bytes())
         suite, separator, article = name.partition(":")
@@ -75,11 +83,14 @@ class ReviewSuite(BaseModel):
         selected: tuple[str, ...] = tuple(key for key in ids if not article or article in by_id[key].declared_articles())
         if not selected:
             raise ValueError(f"No entries for article {article!r} in {suite}")
-        return cls(
+        selected_rows = [rows[key] for key in selected]
+        selection = cls(
             name=name,
             instance_ids=selected,
             task_set_id=sha256(json.dumps(sorted(selected)).encode()).hexdigest(),
-            content_sha256=_content_sha256([rows[key] for key in selected]) if article else digest,
+            content_sha256=_content_sha256(selected_rows) if article else digest,
             recall_defined=any(by_id[key].expected_comments for key in selected),
             article_effect_eligible=article in definition.verified_articles,
         )
+        data = "".join(json.dumps(row, sort_keys=True, separators=(",", ":")) + "\n" for row in selected_rows)
+        return selection, data.encode()

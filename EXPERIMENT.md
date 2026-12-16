@@ -116,14 +116,14 @@ This only generates a patch (no build/test) and finishes in a couple of minutes.
 
 Queue the Copilot evaluation Azure DevOps pipeline ([`.azuredevops/copilot-evaluation.yml`](.azuredevops/copilot-evaluation.yml)) on your experiment branch:
 
-- **`Entries`:** `test` (default — runs 4 random entries, nothing is uploaded)
+- **`Test run`:** checked (default — runs 4 entries, nothing is uploaded)
 - **`Copilot model`**, **`Category`**, **AL MCP / AL LSP / BC MCP**: as needed
 
 This catches configuration mistakes cheaply. Do not skip it.
 
 ### 4. Single full run
 
-Once the test run passes, do one full-dataset run before committing to repeated runs: queue the pipeline again with **`Entries`** set to `full`. For scripted requests to this pipeline, replace `test_run: true` with `entries: test` and `test_run: false` with `entries: full`.
+Once the test run passes, do one full-dataset run before committing to repeated runs: queue the pipeline again with **`Test run`** unchecked.
 
 Review the summary in the pipeline log. If anything looks off (unexpected errors, scores far from prior baselines), investigate before spending more compute.
 
@@ -138,31 +138,6 @@ Each full run uploads its scores and publishes its `evaluation_summary.json` in 
 - The summarize job prints per-run scores in the pipeline log.
 - Download the pipeline artifacts locally.
 - For deeper analysis, see `notebooks/bug-fix/` and `notebooks/test-generation/`.
-
-## Optional code-review suites
-
-For a fixed subset, select **`code-review`** and pick a suite under **`Entries`**. The [manifest](dataset/codereview-suites.json) references ordered IDs in the same [dataset](dataset/codereview.jsonl). These small public suites are **diagnostics, not model rankings or holdouts**. All four canary cases are also in `quality-v1`; do not count them twice.
-
-| Suite | Use |
-|---|---|
-| `canary-v1` | Quick regression check: two changes requiring findings and two clean controls. |
-| `functional-v1` | Upgrade behavior: existing enum values, unreleased schema and obsoletion. Select `functional-v1:<domain>/<slug>` for one exact article within this suite. |
-| `quality-v1` | Repeat comparisons on three positive cases and three controls across upgrade, events, API scope, error handling and performance. A small comparison panel, not an estimate of full-dataset performance. |
-
-Membership reflects the kind of change and available project context, not historical scores. Article selection uses expected-comment and entry-level annotations, not ignored comments. It selects **whole cases** before evaluation; it neither changes scoring nor passes the article or suite to the reviewer.
-
-None of the v1 article selections measures an article's effect. Each has only one side of the comparison. For a clean-only selection, inspect incorrect comments: recall and recall-based scores are undefined (`null` in the suite summary). To qualify a future article, independently verify both a required finding tagged with that article and a clean control tagged in entry metadata with neither expected nor ignored comments. Only then list the article in the suite's `verified_articles`. The resolver checks both annotations; eligibility alone does not establish an effect.
-
-Preview without running a model:
-
-```bash
-uv run bcbench dataset list --category code-review --review-suite canary-v1
-uv run bcbench dataset list --category code-review --review-suite functional-v1:upgrade/enum-values-additive-at-end
-```
-
-Do not combine `--review-suite` with `--test-run` or `--modified-only`. When summarizing locally, pass the same `--review-suite` to `bcbench result summarize`. It requires exactly one result per selected ID. The pipeline keeps `review_suite_summary.json` and the per-case results in `review_<selection>_<attempt>` (replacing `:` and `/` with `_`). Download the artifact before the run expires to keep a longer history. Suite runs skip Kusto upload and `bcbench result update` rejects their summaries.
-
-The `review_suite` object records `scope: suite`, `name` (including the exact filter), ordered `instance_ids`, `task_set_id` (IDs only, independent of order) and `content_sha256` (selected source rows in manifest order). Match these **and** the benchmark version and evaluation settings before comparing runs. Even article selections validate the entire parent suite's pin before filtering. The pin is SHA-256 of the UTF-8 JSON array of source rows in manifest order, serialized with Python `json.dumps(rows, sort_keys=True, separators=(",", ":"))`. If membership or content changes, publish a new version instead of replacing a pin. Retire old choices from the active manifest and pipeline together; use the original commit to replay them.
 
 ---
 

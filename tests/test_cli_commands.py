@@ -1,15 +1,12 @@
 """Integration tests for CLI commands using Typer's CliRunner."""
 
 import json
-from hashlib import sha256
-from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import patch
 
 import pytest
 import typer
-import yaml
 from bcbench_core.agent.metrics import AgentMetrics
 from bcbench_core.ci import AzurePipelines
 from typer.testing import CliRunner
@@ -18,10 +15,7 @@ from bcbench.cli import app
 from bcbench.cli_options import RunId, resolve_agent_runtime, resolve_evaluation_runtime
 from bcbench.commands import evaluate as evaluate_commands
 from bcbench.commands import run as run_commands
-from bcbench.dataset import CodeReviewEntry
 from bcbench.dataset.dataset_entry import _BugFixTestGenBase
-from bcbench.dataset.review_suites import ReviewSuite
-from bcbench.results.codereview import CodeReviewResult
 from bcbench.types import AgentConfig, EvaluationCategory
 from tests.conftest import (
     create_bugfix_result,
@@ -1395,167 +1389,3 @@ def test_dataset_list_writes_azure_pipelines_job_matrix():
     dataset_ids = {entry.instance_id for entry in EvaluationCategory.BUG_FIX.entry_class.load(EvaluationCategory.BUG_FIX.dataset_path())}
     assert len(matrix) == 4
     assert {configuration["EntryId"] for configuration in matrix.values()} <= dataset_ids
-
-
-@pytest.mark.usefixtures("azure_pipelines")
-def test_review_pipeline_choices_select_exact_cases_without_sending_suite_to_agent():
-    pipeline = Path(__file__).parents[1] / ".azuredevops" / "copilot-evaluation.yml"
-    params = yaml.safe_load(pipeline.read_text(encoding="utf-8"))["parameters"]
-    choices = next(p for p in params if p["name"] == "entries")
-    assert choices["default"] == "test"
-    assert not {"test_run", "review_suite"} & {p["name"] for p in params}
-    path = EvaluationCategory.CODE_REVIEW.dataset_path()
-    entries = {entry.instance_id: entry for entry in CodeReviewEntry.load(path)}
-    suites = json.loads(path.with_name("codereview-suites.json").read_text(encoding="utf-8"))
-    articles = {f"{name}:{article}" for name, suite in suites.items() if name.startswith("functional-") for key in suite["instance_ids"] for article in entries[key].declared_articles()}
-    assert set(choices["values"]) == {"test", "full", *suites, *articles}
-
-    command = "##vso[task.setvariable variable=entries;isOutput=true]"
-    for name in choices["values"]:
-        args = ["dataset", "list", "--category", "code-review", "--step-output", "entries"]
-        expected = list(entries)
-        if name == "test":
-            args.append("--test-run")
-        elif name != "full":
-            args.extend(["--review-suite", name])
-            base, _, article = name.partition(":")
-            expected = [key for key in suites[base]["instance_ids"] if not article or article in entries[key].declared_articles()]
-            if not article:
-                assert {bool(entries[key].expected_comments) for key in expected} == {True, False}
-        result = runner.invoke(app, args)
-        assert result.exit_code == 0, result.output
-        matrix = json.loads(next(line for line in result.stdout.splitlines() if line.startswith(command)).removeprefix(command))
-        if name == "test":
-            assert len(matrix) == 4
-            assert {item["EntryId"] for item in matrix.values()} <= entries.keys()
-        else:
-            assert list(matrix.values()) == [{"EntryId": key} for key in expected]
-
-
-@pytest.mark.usefixtures("azure_pipelines")
-@pytest.mark.parametrize(
-    ("name", "extra"),
-    [
-        ("", []),
-        ("unknown", []),
-        ("functional-v1:", []),
-        ("functional-v1:upgrade/unknown", []),
-        ("canary-v1:upgrade/enum-values-additive-at-end", []),
-        ("canary-v1", ["--test-run"]),
-        ("canary-v1", ["--modified-only"]),
-    ],
-)
-def test_invalid_review_suite_emits_no_matrix(name, extra):
-    result = runner.invoke(app, ["dataset", "list", "--category", "code-review", "--step-output", "entries", "--review-suite", name, *extra])
-    assert result.exit_code == 2
-    assert "##vso[task.setvariable" not in result.stdout
-
-
-def test_review_suite_requires_code_review():
-    result = runner.invoke(app, ["dataset", "list", "--review-suite", "quality-v1"])
-    assert result.exit_code == 2
-    assert "code-review" in result.output
-
-
-@pytest.mark.parametrize("ids", [[], ["synthetic__missing-01"], ["synthetic__upgrade-007"] * 2])
-def test_invalid_review_manifest_rejected(tmp_path, ids):
-    path = tmp_path / "codereview.jsonl"
-    path.write_bytes(EvaluationCategory.CODE_REVIEW.dataset_path().read_bytes())
-    (tmp_path / "codereview-suites.json").write_text(json.dumps({"canary-v1": {"instance_ids": ids, "content_sha256": "0" * 64}}))
-    with patch.object(EvaluationCategory, "dataset_path", return_value=path):
-        result = runner.invoke(app, ["dataset", "list", "--category", "code-review", "--review-suite", "canary-v1"])
-    assert result.exit_code == 2
-
-
-@pytest.mark.usefixtures("azure_pipelines")
-def test_review_suite_pins_entire_parent_before_article_filter_not_source_order(tmp_path):
-    source = EvaluationCategory.CODE_REVIEW.dataset_path()
-    name = "functional-v1:upgrade/enum-values-additive-at-end"
-    suite = ReviewSuite.resolve(name, source)
-    path = tmp_path / source.name
-    manifest = "codereview-suites.json"
-    (tmp_path / manifest).write_bytes(source.with_name(manifest).read_bytes())
-    entries = {entry["instance_id"]: entry for entry in map(json.loads, source.read_text(encoding="utf-8").splitlines())}
-    parent = ReviewSuite.resolve("functional-v1", source)
-    rows = [json.dumps(entries[key], sort_keys=True) for key in reversed(parent.instance_ids)]
-    path.write_text("\n".join(rows), encoding="utf-8")
-    assert ReviewSuite.resolve(suite.name, path) == suite
-    assert suite.instance_ids == ("synthetic__upgrade-007",)
-    assert suite.content_sha256 != parent.content_sha256
-    assert suite.task_set_id == sha256(json.dumps(sorted(suite.instance_ids)).encode()).hexdigest()
-    assert suite.recall_defined
-    assert not suite.article_effect_eligible
-
-    path.write_text("\n".join([*rows, rows[0]]), encoding="utf-8")
-    with pytest.raises(ValueError, match="Duplicate instance ID"):
-        ReviewSuite.resolve(suite.name, path)
-
-    assert parent.instance_ids[-1] not in suite.instance_ids
-    rows[0] = json.dumps({**entries[parent.instance_ids[-1]], "patch": "different patch"})
-    path.write_text("\n".join(rows), encoding="utf-8")
-    with patch.object(EvaluationCategory, "dataset_path", return_value=path):
-        result = runner.invoke(app, ["dataset", "list", "--category", "code-review", "--review-suite", name, "--step-output", "entries"])
-    assert result.exit_code == 2
-    assert "Content changed" in result.output
-    assert "##vso[task.setvariable" not in result.stdout
-
-
-@pytest.mark.parametrize("article", ["upgrade/enum-values-additive-at-end", "upgrade/unreleased-schema-change-needs-no-upgrade-path"])
-def test_review_suite_cannot_certify_one_sided_article(tmp_path, article):
-    source = EvaluationCategory.CODE_REVIEW.dataset_path()
-    path = tmp_path / source.name
-    path.write_bytes(source.read_bytes())
-    manifest = source.with_name("codereview-suites.json")
-    definitions = json.loads(manifest.read_text(encoding="utf-8"))
-    definitions["functional-v1"]["verified_articles"] = [article]
-    (tmp_path / manifest.name).write_text(json.dumps(definitions))
-    with pytest.raises(ValueError, match="both a positive and a clean control"):
-        ReviewSuite.resolve(f"functional-v1:{article}", path)
-
-
-def test_clean_review_suite_is_diagnostic_not_perfect_recall(tmp_path):
-    name = "functional-v1:upgrade/unreleased-schema-change-needs-no-upgrade-path"
-    key = "synthetic__upgrade-clean-05"
-    case = CodeReviewResult(instance_id=key, category=EvaluationCategory.CODE_REVIEW, project="test", model="model", agent_name="agent", judge_model="judge", valid_review_output=True)
-    case.save(tmp_path / "run", f"{key}.jsonl")
-    result = runner.invoke(app, ["result", "summarize", "--category", "code-review", "--run-id", "run", "--result-dir", str(tmp_path), "--review-suite", name])
-    assert result.exit_code == 0, result.output
-    assert "recall is undefined" in result.stdout
-    payload = json.loads((tmp_path / "run" / "review_suite_summary.json").read_text(encoding="utf-8"))
-    assert payload["review_suite"]["scope"] == "suite"
-    assert payload["review_suite"]["name"] == name
-    assert not payload["review_suite"]["recall_defined"]
-    assert not payload["review_suite"]["article_effect_eligible"]
-    assert payload["summary"]["incorrect_comment_count"] == 0
-    assert payload["summary"]["recall"] is payload["summary"]["macro_recall"] is payload["summary"]["f1"] is None
-
-
-def test_review_suite_summary_requires_exact_membership_and_cannot_update_leaderboard(tmp_path):
-    suite = ReviewSuite.resolve("canary-v1", EvaluationCategory.CODE_REVIEW.dataset_path())
-    folder = tmp_path / "run"
-    args = ["result", "summarize", "--category", "code-review", "--run-id", "run", "--result-dir", str(tmp_path), "--review-suite", suite.name]
-    output = folder / "review_suite_summary.json"
-
-    def save(key):
-        result = CodeReviewResult(instance_id=key, category=EvaluationCategory.CODE_REVIEW, project="test", model="model", agent_name="agent", judge_model="judge")
-        result.save(folder, f"{key}.jsonl")
-
-    for key in reversed(suite.instance_ids[1:]):
-        save(key)
-    assert runner.invoke(app, args).exit_code == 2
-    assert not output.exists()
-    assert not (folder / "bceval_results.jsonl").exists()
-
-    save(suite.instance_ids[0])
-    result = runner.invoke(app, args)
-    assert result.exit_code == 0, result.output
-    payload = json.loads(output.read_text(encoding="utf-8"))
-    assert payload["review_suite"] == suite.model_dump(mode="json")
-    assert payload["summary"]["total"] == len(suite.instance_ids)
-    assert not (folder / "evaluation_summary.json").exists()
-    update = runner.invoke(app, ["result", "update", str(output), "--leaderboard-dir", str(tmp_path)])
-    assert update.exit_code == 2
-    assert not (tmp_path / "code-review.json").exists()
-
-    save(suite.instance_ids[0])
-    assert runner.invoke(app, args).exit_code == 2

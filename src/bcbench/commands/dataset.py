@@ -7,7 +7,7 @@ from typing import Annotated
 import typer
 from bcbench_core.ci import job_matrix, write_step_outputs
 
-from bcbench.cli_options import EvaluationCategoryOption, ReviewSuiteOption, resolve_review_suite
+from bcbench.cli_options import EvaluationCategoryOption
 from bcbench.config import get_config
 from bcbench.dataset import BaseDatasetEntry, CodeReviewEntry, RepoGroundedEntry
 from bcbench.dataset.dataset_entry import _BugFixTestGenBase
@@ -23,25 +23,13 @@ def list_entries(
     category: EvaluationCategoryOption = EvaluationCategory.BUG_FIX,
     step_output: Annotated[str | None, typer.Option(help="Write the entries as a CI job matrix to the step output with this name")] = None,
     modified_only: Annotated[bool, typer.Option(help="Only list entries that have been modified in git diff")] = False,
-    test_run: Annotated[bool, typer.Option(help="Sample up to 4 random entries")] = False,
-    review_suite: ReviewSuiteOption = None,
+    test_run: Annotated[bool, typer.Option(help="Indicate this is a test run (with 2 entries)")] = False,
 ) -> None:
     """List dataset entry IDs."""
     entry_cls = category.entry_class
     resolved_path = category.dataset_path()
 
-    if review_suite is not None and (modified_only or test_run):
-        raise typer.BadParameter("Cannot combine with --modified-only or --test-run", param_hint="--review-suite")
-
-    entry_ids: list[str]
-    if suite := resolve_review_suite(category, review_suite):
-        print(f"Code-review suite: {suite.name} ({suite.content_sha256})")
-        if not suite.recall_defined:
-            print("Clean controls only; recall is undefined.")
-        if ":" in suite.name and not suite.article_effect_eligible:
-            print("Diagnostic only: no verified positive and clean pair for this article.")
-        entry_ids = list(suite.instance_ids)
-    elif modified_only:
+    if modified_only:
         import subprocess
 
         result = subprocess.run(
@@ -62,10 +50,10 @@ def list_entries(
             cwd=resolved_path.parent,
         )
         diff_output: str = result.stdout
-        entry_ids = _modified_instance_ids_from_diff(diff_output)
+        entry_ids: list[str] = _modified_instance_ids_from_diff(diff_output)
     else:
         entries: list[BaseDatasetEntry] = entry_cls.load(resolved_path, random=4 if test_run else None)
-        entry_ids = [e.instance_id for e in entries]
+        entry_ids: list[str] = [e.instance_id for e in entries]
 
     print(f"Found {len(entry_ids)} entry(ies){' (modified only)' if modified_only else ''}:")
     for entry_id in entry_ids:

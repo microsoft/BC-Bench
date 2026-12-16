@@ -2,13 +2,9 @@
 parameters:
 - name: category
   type: string
-# Dataset validation still passes test_run and defaults to listing the full dataset.
 - name: test_run
   type: boolean
   default: false
-- name: entries
-  type: string
-  default: full
 
 jobs:
 - job: list_entries
@@ -16,11 +12,7 @@ jobs:
   steps:
   - template: /.azuredevops/templates/setup-python.yml@self
 
-  - bash: |
-      uv run bcbench dataset list --category "${{ parameters.category }}" --step-output entries \
-        ${{ iif(or(parameters.test_run, eq(parameters.entries, 'test')), '--test-run', '') }} ${{ iif(in(parameters.entries, 'test', 'full'), '', '--review-suite="$ENTRIES"') }}
-    env:
-      ENTRIES: ${{ parameters.entries }}
+  - bash: uv run bcbench dataset list --category "${{ parameters.category }}" --step-output entries ${{ iif(parameters.test_run, '--test-run', '') }}
     name: dataset
     displayName: List ${{ parameters.category }} entries
     workingDirectory: $(Build.SourcesDirectory)

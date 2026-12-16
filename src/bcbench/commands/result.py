@@ -8,7 +8,7 @@ from typing import Annotated
 import typer
 from bcbench_core.ci import GitHubActions
 
-from bcbench.cli_options import EvaluationCategoryOption, OutputDir, ReviewSuiteOption, RunId, resolve_review_suite
+from bcbench.cli_options import EvaluationCategoryOption, OutputDir, RunId
 from bcbench.config import get_config
 from bcbench.dataset.dataset_entry import INSTANCE_ID_PATTERN
 from bcbench.results import (
@@ -36,17 +36,15 @@ def result_summarize(
     category: EvaluationCategoryOption,
     result_dir: OutputDir = _config.paths.evaluation_results_path,
     result_pattern: Annotated[str, typer.Option(help="Pattern for the per instances result files")] = f"*{RESULT_FILE_SUFFIX}",
-    summary_output: Annotated[str | None, typer.Option(help="Output filename for summary JSON")] = None,
+    summary_output: Annotated[str, typer.Option(help="Output filename for summary JSON")] = "evaluation_summary.json",
     bceval_output: Annotated[str, typer.Option(help="Output filename for bceval results")] = "bceval_results.jsonl",
     git_ref: Annotated[str | None, typer.Option("--git-ref", help="Git ref (branch/tag) the run was dispatched from; recorded in bceval metadata as git_branch")] = None,
-    review_suite: ReviewSuiteOption = None,
 ) -> None:
     """
     Summarize evaluation results from a completed run.
 
     Aggregates individual instance results, displays job summaries and generates bceval output format.
     """
-    suite = resolve_review_suite(category, review_suite)
     run_dir: Path = result_dir / run_id
 
     if not run_dir.exists():
@@ -76,31 +74,16 @@ def result_summarize(
         logger.error("No results found in the result files")
         raise typer.Exit(code=1)
 
-    if suite is not None and (any(r.category != category for r in results) or sorted(r.instance_id for r in results) != sorted(suite.instance_ids)):
-        raise typer.BadParameter(f"Expected exactly one code-review result per entry in {suite.name}", param_hint="--review-suite")
-
     write_bceval_results(results, run_dir, run_id, bceval_output, category, git_ref=git_ref)
 
     summary = EvaluationResultSummary.from_results(results, run_id=run_id)
 
-    if suite is not None and not suite.recall_defined:
-        print(f"{suite.name}: clean controls only; recall is undefined. Incorrect comments: {summary.to_dict()['incorrect_comment_count']}")
-    elif isinstance(_config.env.ci, GitHubActions):
+    if isinstance(_config.env.ci, GitHubActions):
         create_github_job_summary(results, summary)
     else:
         create_console_summary(results, summary)
 
-    if suite is None:
-        summary.save(run_dir, summary_output or "evaluation_summary.json")
-    else:
-        output = run_dir / (summary_output or "review_suite_summary.json")
-        metrics = summary.to_dict()
-        if not suite.recall_defined:
-            for key in ("recall", "macro_recall", "f1", "macro_f1", "f_beta_05", "macro_f_beta_05", "f_beta_2", "macro_f_beta_2"):
-                metrics[key] = None
-        payload = {"review_suite": suite.model_dump(mode="json"), "summary": metrics}
-        output.write_text(json.dumps(payload, indent=4), encoding="utf-8")
-        logger.info("Saved %s summary to %s", suite.name, output)
+    summary.save(run_dir, summary_output)
 
 
 def _rebuild_aggregates(runs: list[EvaluationResultSummary]) -> list[LeaderboardAggregate]:
@@ -124,10 +107,7 @@ def result_update(
     """
     logger.info(f"Loading evaluation summary from: {evaluation_summary}")
     with evaluation_summary.open(encoding="utf-8") as f:
-        payload = json.load(f)
-    if "review_suite" in payload:
-        raise typer.BadParameter("Code-review suites are not eligible for the public leaderboard.")
-    new_result = EvaluationResultSummary.from_json(payload)
+        new_result = EvaluationResultSummary.from_json(json.load(f))
 
     logger.info(f"Processing result for agent '{new_result.agent_name}' with model '{new_result.model}' in category '{new_result.category.value}'")
 

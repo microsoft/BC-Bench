@@ -5,9 +5,8 @@ parameters:
   type: string
 - name: model
   type: string
-- name: entries
-  type: string
-  default: test
+- name: test_run
+  type: boolean
 # The BCQuality plugin to load as `--bcquality`: '' (none), 'pinned' or a commit SHA
 - name: bcquality
   type: string
@@ -30,12 +29,12 @@ jobs:
 - template: /.azuredevops/templates/list-entries-job.yml@self
   parameters:
     category: ${{ parameters.category }}
-    entries: ${{ parameters.entries }}
+    test_run: ${{ parameters.test_run }}
 
 - job: evaluate
   displayName: Evaluate
   dependsOn: list_entries
-  condition: and(succeeded(), notIn(dependencies.list_entries.outputs['dataset.entries'], '', '{}'))
+  condition: and(succeeded(), ne(dependencies.list_entries.outputs['dataset.entries'], '{}'))
   timeoutInMinutes: 180
   ${{ if not(parameters.skip_repo) }}:
     uses:
@@ -177,7 +176,7 @@ jobs:
     - template: /.azuredevops/templates/remove-bc-container.yml@self
 
 - job: summarize
-  displayName: ${{ iif(eq(parameters.entries, 'full'), 'Summarize and publish', 'Summarize (not uploaded)') }}
+  displayName: ${{ iif(parameters.test_run, 'Summarize (test run, not uploaded)', 'Summarize and publish') }}
   dependsOn: evaluate
   timeoutInMinutes: 30
   variables:
@@ -190,10 +189,7 @@ jobs:
       displayName: Publish the evaluation summary
       condition: always()
       targetPath: $(SummaryDir)
-      ${{ if in(parameters.entries, 'test', 'full') }}:
-        artifactName: summary_$(System.JobAttempt)
-      ${{ else }}:
-        artifactName: review_${{ replace(replace(parameters.entries, ':', '_'), '/', '_') }}_$(System.JobAttempt)
+      artifactName: summary_$(System.JobAttempt)
   steps:
   - bash: mkdir -p "$(SummaryDir)"
     displayName: Create the summary folder
@@ -215,10 +211,7 @@ jobs:
         cp -R "$artifact". "$(ResultsDir)/"
       done
       branch="${BUILD_SOURCEBRANCH#refs/heads/}"
-      uv run bcbench result summarize --category "${{ parameters.category }}" --result-dir "$(ResultsDir)" --git-ref "$branch" \
-        ${{ iif(in(parameters.entries, 'test', 'full'), '', '--review-suite="$ENTRIES"') }}
-    env:
-      ENTRIES: ${{ parameters.entries }}
+      uv run bcbench result summarize --category "${{ parameters.category }}" --result-dir "$(ResultsDir)" --bceval-output bceval_results.jsonl --summary-output evaluation_summary.json --git-ref "$branch"
     displayName: Summarize results
     workingDirectory: $(Build.SourcesDirectory)
 
@@ -235,7 +228,7 @@ jobs:
       onlyAddExtraIndex: false
 
   - task: AzureCLI@2
-    displayName: ${{ iif(eq(parameters.entries, 'full'), 'Score with bc-eval and upload to Kusto', 'Score with bc-eval (not uploaded)') }}
+    displayName: ${{ iif(parameters.test_run, 'Score with bc-eval (not uploaded)', 'Score with bc-eval and upload to Kusto') }}
     env:
       EVALUATION_AGENT: GitHub Copilot CLI
       EVALUATION_MODEL: ${{ parameters.model }}
@@ -264,4 +257,4 @@ jobs:
           --evaluators "$EVALUATORS" \
           --core-score "$CORE_SCORE" \
           --metric-definitions "$(Build.SourcesDirectory)/evaluator/metrics.py" \
-          --metrics "bc_bench_metrics" ${{ iif(eq(parameters.entries, 'full'), '--storage kusto', '') }}
+          --metrics "bc_bench_metrics" ${{ iif(parameters.test_run, '', '--storage kusto') }}

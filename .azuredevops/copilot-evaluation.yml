@@ -22,19 +22,10 @@ parameters:
   - claude-opus-5.5
   - claude-sonnet-5.5
   - mai-code-2
-- name: entries
-  displayName: Entries (test = random sample; named suites require code-review; only full uploads)
-  type: string
-  default: test
-  values:
-  - test
-  - full
-  - canary-v1
-  - functional-v1
-  - functional-v1:upgrade/enum-values-additive-at-end
-  - functional-v1:upgrade/unreleased-schema-change-needs-no-upgrade-path
-  - functional-v1:upgrade/obsoletereason-need-not-restate-removal-version
-  - quality-v1
+- name: test_run
+  displayName: Test run (a few random entries; scores are not uploaded)
+  type: boolean
+  default: true
 - name: bcquality
   displayName: Load the BCQuality plugin (https://github.com/microsoft/BCQuality)
   type: boolean
@@ -92,13 +83,13 @@ extends:
   parameters:
     stages:
     - stage: evaluate
-      displayName: Copilot ${{ parameters.model }} on ${{ parameters.category }}${{ iif(parameters.bcquality, ' with BCQuality', '') }} (${{ parameters.entries }})
+      displayName: Copilot ${{ parameters.model }} on ${{ parameters.category }}${{ iif(parameters.bcquality, ' with BCQuality', '') }}${{ iif(parameters.test_run, ' (test run)', '') }}
       jobs:
       - template: /.azuredevops/templates/copilot-evaluation-jobs.yml@self
         parameters:
           category: ${{ parameters.category }}
           model: ${{ parameters.model }}
-          entries: ${{ parameters.entries }}
+          test_run: ${{ parameters.test_run }}
           bcquality: ${{ iif(parameters.bcquality, parameters.bcquality_revision, '') }}
           al_mcp: ${{ parameters.al_mcp }}
           al_lsp: ${{ parameters.al_lsp }}
