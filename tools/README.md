@@ -4,7 +4,11 @@ Standalone scripts for downloading and analyzing GitHub Actions artifacts.
 
 ## `compare_code_review.py`
 
-Compare **already scored** code-review runs locally. No model calls, rescoring or uploads.
+Use the [public leaderboard](https://microsoft.github.io/BC-Bench/code-review.html) to browse published
+results. Use this offline report to check a planned study against **already scored** per-entry exports:
+which repeats are missing, whether the inputs match, and which configurations meet your quality
+requirements at what cost. It does not run models, rescore reviews or publish results.
+
 Extract each `bcbench result summarize` artifact into its own directory containing
 `review_suite_summary.json` and `bceval_results.jsonl`. Copy the **name** (including any
 article filter) and **content_sha256** from `review_suite` into the study manifest, not the
@@ -60,6 +64,26 @@ uv run python tools\compare_code_review.py C:\study\study.json > C:\study\compar
   a paired change. This measures the whole plugin on those cases, not the isolated article. Agent credits exclude judging.
   Incomplete credits or latency give `n/a` for that mean; missing credits prevent cost ranking, not quality
   comparisons. Zero exported latency means unavailable; explicitly recorded zero credits count as zero.
+
+### Preview leaderboard data locally (optional)
+
+For a separate preview of the leaderboard JSON, use the existing CLI with one authorized
+`evaluation_summary.json` per **full** code-review run. Do not import named suites, test runs,
+per-entry exports or the study report. Start with an empty directory outside the checkout and
+always pass `--leaderboard-dir`; the default targets the repository's leaderboard data.
+
+```powershell
+$preview = [System.IO.Directory]::CreateTempSubdirectory('bcbench-preview-').FullName
+foreach ($run in 'run-1', 'run-2') {
+    uv run bcbench result update "C:\study\$run\evaluation_summary.json" --leaderboard-dir $preview
+    if ($LASTEXITCODE -ne 0) { throw "Preview failed for $run" }
+}
+(Get-Content (Join-Path $preview 'code-review.json') -Raw | ConvertFrom-Json).aggregate
+```
+
+Import each run once. `update` rebuilds aggregates after each import and keeps five runs per
+combination by default. Discard the temporary directory after inspection. This does not update
+the public page or configure automatic publication.
 
 ## `altest/`
 
