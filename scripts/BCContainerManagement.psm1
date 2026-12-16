@@ -356,6 +356,16 @@ function New-BCContainerSync {
         '{"dotNetVersion":"8.0.0"}' | Set-Content -Path $manifestPath -Encoding UTF8 -Force
     }
 
+    # Workaround: the pinned BC v27 artifacts require .NET 10, whose TimeSpan.FromSeconds(Int64) overload makes
+    # FromSeconds calls in older BaseApp sources ambiguous (AL0196). Pin assembly probing to .NET 8 instead.
+    if ($Version.StartsWith("27")) {
+        $manifestPath = "C:\ProgramData\BcContainerHelper\Extensions\$ContainerName\manifest.json"
+        Write-Log "Overriding dotNetVersion to 8.0.0 in $manifestPath for v27 compatibility" -Level Info
+        $manifest = Get-Content -Path $manifestPath -Raw | ConvertFrom-Json
+        $manifest.dotNetVersion = '8.0.0'
+        $manifest | ConvertTo-Json -Depth 10 | Set-Content -Path $manifestPath -Encoding UTF8 -Force
+    }
+
     Write-Log "Container created successfully: $ContainerName" -Level Success
 }
 
