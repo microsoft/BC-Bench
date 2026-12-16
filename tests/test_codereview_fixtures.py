@@ -11,7 +11,10 @@ from bcbench.types import EvaluationCategory
 _SCAN = "synthetic__performance-014"
 _API = "synthetic__performance-009"
 _GROUPS = "synthetic__error-handling-drilldown-position-01"
-_ENTRY_IDS = (_SCAN, _API, _GROUPS)
+_SIFT = "synthetic__performance-016"
+_LANGUAGES = "synthetic__performance-clean-03"
+_TOLERANCE = "synthetic__testing-tolerance-clean-01"
+_ENTRY_IDS = (_SCAN, _API, _GROUPS, _SIFT, _LANGUAGES, _TOLERANCE)
 
 
 def _unique_object(pairs):
@@ -60,12 +63,49 @@ def materialized_entries(tmp_path_factory):
     return materialized
 
 
-@pytest.mark.parametrize(("entry_id", "expected_count"), [(_SCAN, 1), (_API, 0), (_GROUPS, 1)])
+@pytest.mark.parametrize(("entry_id", "expected_count"), [(_SCAN, 1), (_API, 0), (_GROUPS, 1), (_SIFT, 1), (_LANGUAGES, 0)])
 def test_corrected_gold_classification_and_loader(materialized_entries, entry_id, expected_count):
     entry, _ = materialized_entries[entry_id]
     assert len(entry.expected_comments) == expected_count
     assert entry.ignored_comments == []
     assert all(comment.severity == Severity.MEDIUM for comment in entry.expected_comments)
+
+
+def test_tolerance_control_only_neutralizes_missing_product_coverage(materialized_entries):
+    entry, files = materialized_entries[_TOLERANCE]
+    assert entry.expected_comments == []
+    (coverage,) = entry.ignored_comments
+    source = files[coverage.file]
+    anchor = source.splitlines()[coverage.line_start - 1 : coverage.line_end]
+    assert sum("Format(CreateDateTime(" in line for line in anchor) == 2
+    assert "CFDI" in coverage.body
+    assert "tolerance" not in coverage.body.lower()
+    assert "Abs(DaysDiff) <= 1" in source
+
+
+def test_sift_gold_targets_the_shared_filter_key_for_both_list_totals(materialized_entries):
+    entry, files = materialized_entries[_SIFT]
+    header = files["src/ExpenseReportHeader.Table.al"]
+    page = files["src/ExpenseReportTotals.Page.al"]
+    gold = entry.expected_comments[0]
+    lines = files[gold.file]
+    assert 'key(ByRefundability; "Document No.", Refundable)' in lines.splitlines()[gold.line_start - 1]
+    assert "sumindexfields" not in lines.lower()
+    assert header.count('sum("Expense Report Line".Amount') == 2
+    assert "PageType = List;" in page
+    for name, refundable in (("Refundable Amount", "true"), ("Non-Refundable Amount", "false")):
+        assert f"Refundable = const({refundable})" in header
+        assert f'Rec."{name}"' in page
+
+
+def test_language_api_populates_a_read_only_temporary_response_before_filtering(materialized_entries):
+    _, files = materialized_entries[_LANGUAGES]
+    page = files["src/AlternativeLanguagesAPI.Page.al"]
+    assert "PageType = API;" in page
+    assert all(f"{operation}Allowed = false;" in page for operation in ("Insert", "Modify", "Delete"))
+    assert "SourceTableTemporary = true;" in page
+    on_open = page.split("trigger OnOpenPage()", 1)[1]
+    assert on_open.index("GetApplicationLanguages(Rec)") < on_open.index("Rec.Get(GlobalLanguage())") < on_open.index("Rec.Delete()")
 
 
 def test_scan_gold_targets_a_real_linear_search_not_primary_key_get(materialized_entries):
