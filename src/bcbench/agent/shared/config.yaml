@@ -221,12 +221,3 @@ mcp:
     #   type: "stdio"
     #   command: "npx"
     #   args: ["-y", "@modelcontextprotocol/server-filesystem", "{{repo_path}}"]
-
-# BC-ALAgents review engine settings for the dedicated pr-review runner. This runner uses
-# the production orchestrator's complete local, non-posting path to measure BC PR Review
-# + BCQuality on the code-review category, including production parsing and filtering.
-# Generic Copilot and Claude runners use code-review-template above on the same category.
-# BC-ALAgents is the harness boundary and its configuration owns the BCQuality version.
-# Evaluations require the BC-ALAgents commit pinned in bcbench.agent.pr_review.agent.
-pr_review:
-  min_severity: Medium

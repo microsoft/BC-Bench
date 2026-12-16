@@ -44,7 +44,7 @@ type ManagedLabel = Literal[
 class ExtRequestTriageEntry(RepoGroundedEntry):
     """Dataset entry for the extensibility-request-triage category — triage a single extensibility request.
 
-    Judge-based (no build, no tests), scored by LMChecklist like NL2AL and extensibility-request-implement.
+    Judge-based (no build, no tests), scored by LMChecklist like extensibility-request-implement.
     The agent reads one extensibility-request thread (rendered from `title` + `description` + any follow-up
     `comments`, plus `current_labels` already on the request) and analyses feasibility against the standard
     AL source checked out at `base_commit`. It writes its `Final_Output` triage decision — the managed labels

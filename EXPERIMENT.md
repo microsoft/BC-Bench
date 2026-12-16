@@ -33,7 +33,7 @@ For local `bcbench run` and `bcbench evaluate` runs with Copilot or Claude, `--c
 
 ### Custom instructions / skills / custom agents
 
-Files live under `src/bcbench/agent/shared/instructions/<profile>/`, where `<profile>` is the dataset entry's `customization_profile`. Repo-grounded categories derive it from the repo path with `/` replaced by `-` (e.g. `microsoft/BCApps` -> `microsoft-BCApps`), which reproduces the customization a developer would already have checked in. Categories that scaffold their own workspace and have no repo (e.g. `nl2al`) name their own folder and place it alongside the repo-keyed ones.
+Files live under `src/bcbench/agent/shared/instructions/<profile>/`, where `<profile>` is the dataset entry's `customization_profile`. Repo-grounded categories derive it from the repo path with `/` replaced by `-` (e.g. `microsoft/BCApps` -> `microsoft-BCApps`), which reproduces the customization a developer would already have checked in. Categories that scaffold their own workspace and have no repo (e.g. `data-query`) name their own folder and place it alongside the repo-keyed ones.
 
 The files checked in today are **placeholders**. Replace them with whatever you want to test — your own AGENTS.md, your own skills, your own agent definitions — then toggle the corresponding flag in `config.yaml`.
 
@@ -74,9 +74,7 @@ Results record `ExperimentConfiguration.plugins` as `"<name>@<revision>"` / `"<n
 
 ### Comparing harness versions
 
-A harness-version experiment is a configuration experiment that changes a pin instead of `config.yaml`, so it follows the same process: a branch, the pin update, a BC-Bench version bump per the [versioning policy](CONTRIBUTING.md#versioning-policy), and a draft PR describing what is being evaluated. CLI pins live in [`.github/actions/install-agent-harnesses/action.yml`](.github/actions/install-agent-harnesses/action.yml) and, for the evaluation pipeline, [`.azuredevops/templates/copilot-evaluation-jobs.yml`](.azuredevops/templates/copilot-evaluation-jobs.yml), and BC PR Review's engine pin is `BC_ALAGENTS_COMMIT` in [`src/bcbench/agent/pr_review/agent.py`](src/bcbench/agent/pr_review/agent.py). The version that actually ran is recorded on every result as `agent_version`, which keeps revisions in separate aggregates without changing `ExperimentConfiguration`.
-
-See [Code Review](docs/code-review.md) for BC PR Review's engine revision.
+A harness-version experiment is a configuration experiment that changes a pin instead of `config.yaml`, so it follows the same process: a branch, the pin update, a BC-Bench version bump per the [versioning policy](CONTRIBUTING.md#versioning-policy), and a draft PR describing what is being evaluated. CLI pins live in [`.github/actions/install-agent-harnesses/action.yml`](.github/actions/install-agent-harnesses/action.yml) and, for the evaluation pipeline, [`.azuredevops/templates/copilot-evaluation-jobs.yml`](.azuredevops/templates/copilot-evaluation-jobs.yml). The version that actually ran is recorded on every result as `agent_version`, which keeps revisions in separate aggregates without changing `ExperimentConfiguration`.
 
 ### Encouraging plugin usage
 
@@ -156,7 +154,7 @@ Each full run uploads its scores and publishes its `evaluation_summary.json` in 
 - [ ] Custom agents (`agents.enabled: true`, name: ___)
 - [ ] MCP servers (list below)
 - [ ] Plugins (name + `local` path or `repo`@`revision`)
-- [ ] Harness version (BC-ALAgents pin: ___, or CLI version: ___)
+- [ ] Harness version (CLI version: ___)
 - [ ] Other (describe)
 
 ### Agent & Model

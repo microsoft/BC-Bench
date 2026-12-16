@@ -58,7 +58,7 @@ def test_bceval_config_emits_lm_checklist_judge_model_setting(tmp_path, monkeypa
     monkeypatch.setenv("GITHUB_OUTPUT", str(output_file))
     monkeypatch.setenv("GITHUB_ACTIONS", "true")
 
-    result = runner.invoke(app, ["category", "bceval-config", "--category", "nl2al"])
+    result = runner.invoke(app, ["category", "bceval-config", "--category", "extensibility-request-implement"])
 
     assert result.exit_code == 0
     lines = output_file.read_text(encoding="utf-8").splitlines()

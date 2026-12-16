@@ -24,7 +24,7 @@ BC-Bench/
 ├── dataset/                  # Benchmark dataset tasks
 ├── scripts/                  # Scripts for container setup & test execution; not needed for local development
 ├── notebooks/                # Analysis and visualization of results
-├── evaluator/                # Braintrust scorer integration, used only when uploading result to Braintrust
+├── evaluator/                # Scorer and metric definitions used by bc-eval in Azure DevOps
 └── docs/                     # GitHub Page for the leaderboard site
 ```
 
@@ -49,7 +49,7 @@ cd BC-Bench
 uv python install
 
 # Install dependencies
-uv sync --all-groups --all-extras
+uv sync --all-groups
 
 # Install pre-commit hooks
 uv run pre-commit install
@@ -84,7 +84,7 @@ Copilot evaluation and dataset validation run as Azure DevOps pipelines in [`.az
 
 BC-Bench uses [semantic versioning](https://semver.org/) to track changes that may affect evaluation results. The version is stored in `pyproject.toml` and automatically embedded in all evaluation results.
 
-`benchmark_version` identifies the release and its default harness pins. Results separately record the actual harness as `agent_version` (Copilot/Claude CLI version or BC-ALAgents SHA), without changing `ExperimentConfiguration`. Changing a released default pin still follows the policy below and belongs on a branch with an [experiment PR](EXPERIMENT.md#experiment-pr-template).
+`benchmark_version` identifies the release and its default harness pins. Results separately record the actual Copilot or Claude CLI version as `agent_version`, without changing `ExperimentConfiguration`. Changing a released default pin still follows the policy below and belongs on a branch with an [experiment PR](EXPERIMENT.md#experiment-pr-template).
 
 ### When to Bump Versions
 
@@ -116,7 +116,7 @@ Use the repository's [`update-agent-harness` skill](.github/skills/update-agent-
 
 The short maintainer checklist is:
 
-1. Find the current hardcoded CLI pins in [`.github/actions/install-agent-harnesses/action.yml`](.github/actions/install-agent-harnesses/action.yml) and [`.azuredevops/templates/copilot-evaluation-jobs.yml`](.azuredevops/templates/copilot-evaluation-jobs.yml) (BC PR Review's engine is pinned by `BC_ALAGENTS_COMMIT` in [`src/bcbench/agent/pr_review/agent.py`](src/bcbench/agent/pr_review/agent.py)).
+1. Find the current hardcoded CLI pins in [`.github/actions/install-agent-harnesses/action.yml`](.github/actions/install-agent-harnesses/action.yml) and [`.azuredevops/templates/copilot-evaluation-jobs.yml`](.azuredevops/templates/copilot-evaluation-jobs.yml).
 2. Review first-party release notes for every version between the current and target pins. Check BC-Bench's flags, authentication, non-interactive behavior, logs, and metrics parsing for breaking changes.
 3. Curate models for benchmark value. Do not add every available model: prefer models that represent a new frontier, provider, capability, or cost tier, and skip older or redundant models that add little comparative value.
 4. Keep model choices and defaults synchronized across `src/bcbench/cli_options.py`, the evaluation pipeline and workflows, command defaults, and judge configuration.
@@ -143,15 +143,6 @@ To refresh the pins, resolve the latest URLs with BcContainerHelper installed, t
 Import-Module ./scripts/BenchmarkUtils.psm1 -Force -DisableNameChecking
 (Get-BCBenchLatestArtifactUrls | ConvertTo-Json -Depth 2) + "`n" | Set-Content -NoNewline scripts/BCBenchArtifactPins.json
 ```
-
-### Bump the BC PR Review engine
-
-1. Update the pinned `microsoft/BC-ALAgents` commit, `BC_ALAGENTS_COMMIT` in [`src/bcbench/agent/pr_review/agent.py`](src/bcbench/agent/pr_review/agent.py)
-2. Check out BC-ALAgents at the new pin and run a test evaluation with `bcbench evaluate pr-review <entry> --engine-path <checkout>`
-3. Bump the BC-Bench version following the Versioning Policy
-4. Include the exact BC-ALAgents commit SHA in the BC-Bench release notes
-
-Comparison runs must use clean commits that can be fetched from the recorded remote. Local or dirty checkouts are for smoke tests only; a local SHA or content hash cannot recover their contents. Commit and push dependency changes before a full run.
 
 ### Create a new release
 

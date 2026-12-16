@@ -1,66 +1,32 @@
 from pathlib import Path
 
-import pytest
 from bcbench_core.agent.metrics import AgentMetrics
-from pydantic import TypeAdapter
 
 from bcbench.categories.ext_request_advisor import ExtRequestAdvisorEntry
-from bcbench.dataset import BugFixEntry, CodeReviewEntry, DataQueryEntry, ExtRequestImplementEntry, ExtRequestTriageEntry, NL2ALEntry
+from bcbench.dataset import BugFixEntry, CodeReviewEntry, DataQueryEntry, ExtRequestImplementEntry, ExtRequestTriageEntry
 from bcbench.dataset.codereview import ReviewComment, Severity
-from bcbench.types import AgentConfig, AgentMetricsContract, AnyAgentMetrics, EvaluationCategory, HarnessName, PRReviewMetrics
+from bcbench.types import AgentConfig, EvaluationCategory, HarnessName
 
 
-def test_repository_harnesses_have_target_dir():
+def test_all_harnesses_have_target_dir():
     repo_path = Path("C:/test/repo")
-    for harness in (HarnessName.COPILOT, HarnessName.CLAUDE):
+    for harness in HarnessName:
         target_dir = harness.get_target_dir(repo_path)
         assert isinstance(target_dir, Path)
         assert str(target_dir).startswith(str(repo_path))
 
 
-def test_repository_harnesses_have_instruction_filename():
-    for harness in (HarnessName.COPILOT, HarnessName.CLAUDE):
+def test_all_harnesses_have_instruction_filename():
+    for harness in HarnessName:
         filename = harness.instruction_filename
         assert isinstance(filename, str)
         assert filename.endswith(".md")
 
 
-@pytest.mark.parametrize("harness", [HarnessName.BCAL])
-def test_other_harnesses_reject_repository_setup(harness: HarnessName):
-    with pytest.raises(ValueError, match="does not support repository setup"):
-        harness.get_target_dir(Path("C:/test/repo"))
-    with pytest.raises(ValueError, match="does not support repository instructions"):
-        assert harness.instruction_filename
-
-
-def test_all_agent_names_have_metrics_contracts():
+def test_all_agent_names_define_required_metrics():
     for agent_name in HarnessName:
-        contract = agent_name.metrics_contract
-        assert contract.required_fields
-        assert contract.required_fields <= contract.metrics_type.model_fields.keys()
-
-
-def test_agent_metrics_contract_rejects_unknown_required_fields():
-    with pytest.raises(ValueError, match="does not define required fields"):
-        AgentMetricsContract(AgentMetrics, frozenset({"unknown"}))
-
-
-def test_every_harness_metrics_type_round_trips_through_the_union():
-    # Results are persisted and read back through AnyAgentMetrics, so a metrics type missing from that
-    # union, or a subclass that forgot to override `kind`, would serialize fine and then fail to load or
-    # silently downcast and drop its extra fields.
-    adapter = TypeAdapter(AnyAgentMetrics)
-    for agent_name in HarnessName:
-        metrics_type = agent_name.metrics_contract.metrics_type
-        restored = adapter.validate_python(metrics_type().model_dump(mode="json"))
-        assert type(restored) is metrics_type, f"{metrics_type.__name__} needs a unique `kind` and a place in AnyAgentMetrics"
-
-
-def test_pr_review_metrics_extend_generic_metrics():
-    assert issubclass(PRReviewMetrics, AgentMetrics)
-    assert PRReviewMetrics().kind == "pr-review"
-    assert "api_calls" not in AgentMetrics.model_fields
-    assert HarnessName.PR_REVIEW.metrics_contract.metrics_type is PRReviewMetrics
+        assert agent_name.required_metric_fields
+        assert agent_name.required_metric_fields <= AgentMetrics.model_fields.keys()
 
 
 def test_all_categories_have_pipelines_or_definitions():
@@ -93,7 +59,6 @@ def test_all_categories_have_aggregate_classes():
 
 def test_all_categories_handled_in_get_expected_output(
     sample_dataset_entry_with_problem_statement: BugFixEntry,
-    sample_nl2al_entry: NL2ALEntry,
     sample_data_query_entry: DataQueryEntry,
     sample_ext_advisor_entry: ExtRequestAdvisorEntry,
     sample_ext_implement_entry: ExtRequestImplementEntry,
@@ -112,8 +77,6 @@ def test_all_categories_handled_in_get_expected_output(
                 patch=sample_dataset_entry_with_problem_statement.patch,
                 expected_comments=[ReviewComment(file="test.al", line_start=1, body="Test comment", severity=Severity.MEDIUM)],
             )
-        elif entry_cls is NL2ALEntry:
-            entry = sample_nl2al_entry
         elif entry_cls is DataQueryEntry:
             entry = sample_data_query_entry
         elif entry_cls is ExtRequestAdvisorEntry:

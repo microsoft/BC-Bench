@@ -4,14 +4,14 @@ import json
 import re
 from abc import abstractmethod
 from pathlib import Path
-from typing import Annotated, Literal, Self, override
+from typing import Annotated, Self, override
 
 from bcbench_core.dataset import TestEntry
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from bcbench.config import get_config
 from bcbench.exceptions import EntryNotFoundError
-from bcbench.types import Checklist, ChecklistAssertion, CommitSha, ExpectedOutput, RepoSlug
+from bcbench.types import CommitSha, ExpectedOutput, RepoSlug
 
 _config = get_config()
 
@@ -22,7 +22,7 @@ PROBLEM_STATEMENT_FILE = "README.md"
 # The problem statement folder is copied here in the agent's workspace; task image links are rewritten to match
 WORKSPACE_PROBLEM_DIR = "problem"
 
-__all__ = ["BaseDatasetEntry", "BugFixEntry", "DataQueryEntry", "NL2ALEntry", "RepoGroundedEntry", "TestGenEntry"]
+__all__ = ["BaseDatasetEntry", "BugFixEntry", "DataQueryEntry", "RepoGroundedEntry", "TestGenEntry"]
 
 
 class EntryMetadata(BaseModel):
@@ -118,7 +118,7 @@ class BaseDatasetEntry(BaseModel):
 class RepoGroundedEntry(BaseDatasetEntry):
     """An entry whose task is anchored to a commit in a real repository.
 
-    Categories that scaffold their own workspace (e.g. nl2al) must not subclass this.
+    Categories that scaffold their own workspace (e.g. data-query) must not subclass this.
     """
 
     repo: RepoSlug = "microsoft/BCApps"
@@ -179,28 +179,6 @@ class TestGenEntry(_BugFixTestGenBase):
     @override
     def get_expected_output(self) -> str:
         return self.test_patch
-
-
-class NL2ALEntry(BaseDatasetEntry):
-    """Dataset entry for NL2AL category — generate AL code from natural language."""
-
-    nl_prompt: Annotated[str, Field(min_length=1, pattern=r"^[^\x00]*$")]
-    expected: Annotated[list[ChecklistAssertion], Field(min_length=1)]
-    page: Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9 ./]*$")]
-    audience: Literal["Business", "Technical", "Both"]
-
-    @property
-    @override
-    def customization_profile(self) -> str:
-        return "nl2al"
-
-    @override
-    def get_task(self) -> str:
-        return self.nl_prompt
-
-    @override
-    def get_expected_output(self) -> Checklist:
-        return {"assertions": self.expected}
 
 
 class DataQueryEntry(BaseDatasetEntry):

@@ -17,7 +17,7 @@ def _metrics(*, duration: float, scale: int) -> AgentMetrics:
     )
 
 
-def test_summary_aggregates_public_pr_review_metrics() -> None:
+def test_summary_aggregates_code_review_metrics() -> None:
     summary = CodeReviewResultSummary.from_results(
         [
             create_codereview_result(instance_id="proj__review-1", metrics=_metrics(duration=4.0, scale=1)),
@@ -48,7 +48,7 @@ def test_summary_preserves_unavailable_usage_as_none() -> None:
     assert serialized["average_ai_credits"] is None
 
 
-def test_leaderboard_propagates_public_pr_review_metrics() -> None:
+def test_leaderboard_propagates_code_review_metrics() -> None:
     first = CodeReviewResultSummary.from_results(
         [create_codereview_result(instance_id="proj__review-1", metrics=_metrics(duration=4.0, scale=1))],
         run_id="one",
