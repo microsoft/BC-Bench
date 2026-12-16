@@ -19,6 +19,10 @@ class TestCalibrationDataset:
         assert len(matches) >= 5
         assert len(non_matches) >= 5
 
+    def test_bundled_cases_cover_both_a_mention_and_a_secondary_assertion(self):
+        bundled = {c.should_match for c in CALIBRATION_CASES if c.note.startswith("bundled:")}
+        assert bundled == {True, False}
+
     def test_notes_are_unique(self):
         notes = [c.note for c in CALIBRATION_CASES]
         assert len(notes) == len(set(notes))
