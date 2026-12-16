@@ -2,6 +2,7 @@ import json
 import logging
 import re
 from collections import defaultdict
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Annotated
 
@@ -86,11 +87,11 @@ def result_summarize(
     summary.save(run_dir, summary_output)
 
 
-def _rebuild_aggregates(runs: list[EvaluationResultSummary]) -> list[LeaderboardAggregate]:
+def _rebuild_aggregates(runs: Sequence[EvaluationResultSummary]) -> list[LeaderboardAggregate]:
     grouped: defaultdict[tuple[str | None, ...], list[EvaluationResultSummary]] = defaultdict(list)
     for run in runs:
         grouped[run.combination_key()].append(run)
-    return [group[0].category.aggregate_class.from_runs(group) for group in grouped.values()]
+    return [group[0].category.aggregate_class.from_group(group, runs) for group in grouped.values()]
 
 
 @result_app.command("update")

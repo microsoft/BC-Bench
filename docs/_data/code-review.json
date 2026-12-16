@@ -18214,6 +18214,8 @@
       "average_duration": 51.54,
       "benchmark_version": "0.6.0",
       "judge_model": "gpt-5.3-codex",
+      "task_set_id": "a571e6855cf513ce4a2c9d76ea8fa225d1e6eeba66bf346c793fb61373791e42",
+      "bcquality_macro_f1_change": null,
       "f1": 0.197,
       "f1_ci_low": 0.18,
       "f1_ci_high": 0.213,
@@ -18232,7 +18234,8 @@
       "average_prompt_tokens": 125100.72,
       "average_completion_tokens": 1747.8200000000002,
       "average_total_tokens": null,
-      "average_ai_credits": null
+      "average_ai_credits": null,
+      "baseline": true
     },
     {
       "model": "claude-opus-4-6",
@@ -18245,6 +18248,8 @@
       "average_duration": 67.1,
       "benchmark_version": "0.6.0",
       "judge_model": "gpt-5.3-codex",
+      "task_set_id": "a571e6855cf513ce4a2c9d76ea8fa225d1e6eeba66bf346c793fb61373791e42",
+      "bcquality_macro_f1_change": null,
       "f1": 0.322,
       "f1_ci_low": 0.306,
       "f1_ci_high": 0.333,
@@ -18263,7 +18268,8 @@
       "average_prompt_tokens": 107223.96,
       "average_completion_tokens": 2024.94,
       "average_total_tokens": null,
-      "average_ai_credits": null
+      "average_ai_credits": null,
+      "baseline": true
     },
     {
       "model": "claude-sonnet-4-6",
@@ -18276,6 +18282,8 @@
       "average_duration": 83.24,
       "benchmark_version": "0.6.0",
       "judge_model": "gpt-5.3-codex",
+      "task_set_id": "a571e6855cf513ce4a2c9d76ea8fa225d1e6eeba66bf346c793fb61373791e42",
+      "bcquality_macro_f1_change": null,
       "f1": 0.273,
       "f1_ci_low": 0.258,
       "f1_ci_high": 0.286,
@@ -18294,7 +18302,8 @@
       "average_prompt_tokens": 105087.88,
       "average_completion_tokens": 3622.8,
       "average_total_tokens": null,
-      "average_ai_credits": null
+      "average_ai_credits": null,
+      "baseline": true
     },
     {
       "model": "claude-opus-4-7",
@@ -18307,6 +18316,8 @@
       "average_duration": 49.519999999999996,
       "benchmark_version": "0.6.0",
       "judge_model": "gpt-5.3-codex",
+      "task_set_id": "a571e6855cf513ce4a2c9d76ea8fa225d1e6eeba66bf346c793fb61373791e42",
+      "bcquality_macro_f1_change": null,
       "f1": 0.221,
       "f1_ci_low": 0.216,
       "f1_ci_high": 0.234,
@@ -18325,7 +18336,8 @@
       "average_prompt_tokens": 120680.01999999999,
       "average_completion_tokens": 2571.0,
       "average_total_tokens": null,
-      "average_ai_credits": null
+      "average_ai_credits": null,
+      "baseline": true
     },
     {
       "model": "gpt-5-5",
@@ -18338,6 +18350,8 @@
       "average_duration": 50.04,
       "benchmark_version": "0.6.0",
       "judge_model": "gpt-5.3-codex",
+      "task_set_id": "a571e6855cf513ce4a2c9d76ea8fa225d1e6eeba66bf346c793fb61373791e42",
+      "bcquality_macro_f1_change": null,
       "f1": 0.197,
       "f1_ci_low": 0.189,
       "f1_ci_high": 0.21,
@@ -18356,7 +18370,8 @@
       "average_prompt_tokens": 162263.46,
       "average_completion_tokens": 2257.2799999999997,
       "average_total_tokens": null,
-      "average_ai_credits": null
+      "average_ai_credits": null,
+      "baseline": true
     },
     {
       "model": "claude-opus-4-8",
@@ -18369,6 +18384,8 @@
       "average_duration": 60.67999999999999,
       "benchmark_version": "0.6.0",
       "judge_model": "gpt-5.3-codex",
+      "task_set_id": "a571e6855cf513ce4a2c9d76ea8fa225d1e6eeba66bf346c793fb61373791e42",
+      "bcquality_macro_f1_change": null,
       "f1": 0.314,
       "f1_ci_low": 0.293,
       "f1_ci_high": 0.329,
@@ -18387,7 +18404,8 @@
       "average_prompt_tokens": 153332.84,
       "average_completion_tokens": 3349.5800000000004,
       "average_total_tokens": null,
-      "average_ai_credits": null
+      "average_ai_credits": null,
+      "baseline": true
     },
     {
       "model": "claude-sonnet-4-6",
@@ -18400,6 +18418,8 @@
       "average_duration": 75.72,
       "benchmark_version": "0.6.0",
       "judge_model": "gpt-5.3-codex",
+      "task_set_id": "a571e6855cf513ce4a2c9d76ea8fa225d1e6eeba66bf346c793fb61373791e42",
+      "bcquality_macro_f1_change": null,
       "f1": 0.239,
       "f1_ci_low": 0.232,
       "f1_ci_high": 0.245,
@@ -18418,7 +18438,8 @@
       "average_prompt_tokens": 78632.44,
       "average_completion_tokens": 4581.24,
       "average_total_tokens": null,
-      "average_ai_credits": null
+      "average_ai_credits": null,
+      "baseline": true
     },
     {
       "model": "claude-opus-4-8",
@@ -18431,6 +18452,8 @@
       "average_duration": 57.17999999999999,
       "benchmark_version": "0.6.0",
       "judge_model": "gpt-5.3-codex",
+      "task_set_id": "a571e6855cf513ce4a2c9d76ea8fa225d1e6eeba66bf346c793fb61373791e42",
+      "bcquality_macro_f1_change": null,
       "f1": 0.293,
       "f1_ci_low": 0.282,
       "f1_ci_high": 0.307,
@@ -18449,7 +18472,8 @@
       "average_prompt_tokens": 87985.3,
       "average_completion_tokens": 3836.5199999999995,
       "average_total_tokens": null,
-      "average_ai_credits": null
+      "average_ai_credits": null,
+      "baseline": true
     },
     {
       "model": "claude-opus-4-8",
@@ -18469,6 +18493,8 @@
       "average_duration": 138.04,
       "benchmark_version": "0.6.1",
       "judge_model": "gpt-5.3-codex",
+      "task_set_id": "a571e6855cf513ce4a2c9d76ea8fa225d1e6eeba66bf346c793fb61373791e42",
+      "bcquality_macro_f1_change": null,
       "f1": 0.504,
       "f1_ci_low": 0.489,
       "f1_ci_high": 0.528,
@@ -18487,7 +18513,8 @@
       "average_prompt_tokens": 622184.2,
       "average_completion_tokens": 9462.960000000001,
       "average_total_tokens": null,
-      "average_ai_credits": null
+      "average_ai_credits": null,
+      "baseline": false
     },
     {
       "model": "claude-opus-4-6",
@@ -18507,6 +18534,8 @@
       "average_duration": 119.46,
       "benchmark_version": "0.6.1",
       "judge_model": "gpt-5.3-codex",
+      "task_set_id": "a571e6855cf513ce4a2c9d76ea8fa225d1e6eeba66bf346c793fb61373791e42",
+      "bcquality_macro_f1_change": null,
       "f1": 0.441,
       "f1_ci_low": 0.426,
       "f1_ci_high": 0.461,
@@ -18525,7 +18554,8 @@
       "average_prompt_tokens": 310331.33999999997,
       "average_completion_tokens": 4175.54,
       "average_total_tokens": null,
-      "average_ai_credits": null
+      "average_ai_credits": null,
+      "baseline": false
     },
     {
       "model": "gpt-5-5",
@@ -18545,6 +18575,8 @@
       "average_duration": 72.56,
       "benchmark_version": "0.6.1",
       "judge_model": "gpt-5.3-codex",
+      "task_set_id": "a571e6855cf513ce4a2c9d76ea8fa225d1e6eeba66bf346c793fb61373791e42",
+      "bcquality_macro_f1_change": null,
       "f1": 0.532,
       "f1_ci_low": 0.497,
       "f1_ci_high": 0.548,
@@ -18563,7 +18595,8 @@
       "average_prompt_tokens": 365585.94000000006,
       "average_completion_tokens": 3537.5199999999995,
       "average_total_tokens": null,
-      "average_ai_credits": null
+      "average_ai_credits": null,
+      "baseline": false
     },
     {
       "model": "claude-opus-4-8",
@@ -18583,6 +18616,8 @@
       "average_duration": 104.08,
       "benchmark_version": "0.6.1",
       "judge_model": "gpt-5.3-codex",
+      "task_set_id": "a571e6855cf513ce4a2c9d76ea8fa225d1e6eeba66bf346c793fb61373791e42",
+      "bcquality_macro_f1_change": null,
       "f1": 0.526,
       "f1_ci_low": 0.515,
       "f1_ci_high": 0.536,
@@ -18601,7 +18636,8 @@
       "average_prompt_tokens": 318077.16000000003,
       "average_completion_tokens": 7422.94,
       "average_total_tokens": null,
-      "average_ai_credits": null
+      "average_ai_credits": null,
+      "baseline": false
     },
     {
       "model": "claude-opus-4-8",
@@ -18614,6 +18650,8 @@
       "average_duration": 62.44,
       "benchmark_version": "0.7.0",
       "judge_model": "gpt-5.3-codex",
+      "task_set_id": "9855670f18d5121c46b47487349ef2e50ae5a78ee4f0d54fbd99cad8878d67c5",
+      "bcquality_macro_f1_change": null,
       "f1": 0.286,
       "f1_ci_low": 0.278,
       "f1_ci_high": 0.301,
@@ -18632,7 +18670,8 @@
       "average_prompt_tokens": 154633.4,
       "average_completion_tokens": 3509.8,
       "average_total_tokens": null,
-      "average_ai_credits": null
+      "average_ai_credits": null,
+      "baseline": true
     },
     {
       "model": "claude-opus-4-6",
@@ -18645,6 +18684,8 @@
       "average_duration": 51.019999999999996,
       "benchmark_version": "0.7.0",
       "judge_model": "gpt-5.3-codex",
+      "task_set_id": "9855670f18d5121c46b47487349ef2e50ae5a78ee4f0d54fbd99cad8878d67c5",
+      "bcquality_macro_f1_change": null,
       "f1": 0.318,
       "f1_ci_low": 0.292,
       "f1_ci_high": 0.33,
@@ -18663,7 +18704,8 @@
       "average_prompt_tokens": 91833.56,
       "average_completion_tokens": 1410.74,
       "average_total_tokens": null,
-      "average_ai_credits": null
+      "average_ai_credits": null,
+      "baseline": true
     },
     {
       "model": "claude-opus-4-8",
@@ -18676,6 +18718,8 @@
       "average_duration": 62.52,
       "benchmark_version": "0.7.1",
       "judge_model": "gpt-5.3-codex",
+      "task_set_id": "9855670f18d5121c46b47487349ef2e50ae5a78ee4f0d54fbd99cad8878d67c5",
+      "bcquality_macro_f1_change": null,
       "f1": 0.306,
       "f1_ci_low": 0.293,
       "f1_ci_high": 0.326,
@@ -18694,7 +18738,8 @@
       "average_prompt_tokens": 156807.8,
       "average_completion_tokens": 3463.9,
       "average_total_tokens": null,
-      "average_ai_credits": null
+      "average_ai_credits": null,
+      "baseline": true
     },
     {
       "model": "claude-opus-4-8",
@@ -18714,6 +18759,8 @@
       "average_duration": 138.78,
       "benchmark_version": "0.7.1",
       "judge_model": "gpt-5.3-codex",
+      "task_set_id": "9855670f18d5121c46b47487349ef2e50ae5a78ee4f0d54fbd99cad8878d67c5",
+      "bcquality_macro_f1_change": null,
       "f1": 0.531,
       "f1_ci_low": 0.492,
       "f1_ci_high": 0.558,
@@ -18732,7 +18779,8 @@
       "average_prompt_tokens": 598061.6,
       "average_completion_tokens": 9017.2,
       "average_total_tokens": null,
-      "average_ai_credits": null
+      "average_ai_credits": null,
+      "baseline": false
     },
     {
       "model": "claude-sonnet-5",
@@ -18745,6 +18793,8 @@
       "average_duration": 369.8,
       "benchmark_version": "0.10.0",
       "judge_model": "gpt-5.3-codex",
+      "task_set_id": "790b54ab98721177f6121dde1c979f3fc39cf555259032813b25bf9d6d2d6fed",
+      "bcquality_macro_f1_change": null,
       "f1": 0.241,
       "f1_ci_low": 0.231,
       "f1_ci_high": 0.259,
@@ -18763,7 +18813,8 @@
       "average_prompt_tokens": 939078.4666666667,
       "average_completion_tokens": 18409.666666666668,
       "average_total_tokens": 957488.1142857143,
-      "average_ai_credits": 49.68201966666667
+      "average_ai_credits": 49.68201966666667,
+      "baseline": true
     },
     {
       "model": "claude-opus-5",
@@ -18776,6 +18827,8 @@
       "average_duration": 801.7333333333332,
       "benchmark_version": "0.10.0",
       "judge_model": "gpt-5.3-codex",
+      "task_set_id": "790b54ab98721177f6121dde1c979f3fc39cf555259032813b25bf9d6d2d6fed",
+      "bcquality_macro_f1_change": null,
       "f1": 0.244,
       "f1_ci_low": 0.232,
       "f1_ci_high": 0.264,
@@ -18794,7 +18847,8 @@
       "average_prompt_tokens": null,
       "average_completion_tokens": null,
       "average_total_tokens": null,
-      "average_ai_credits": null
+      "average_ai_credits": null,
+      "baseline": true
     },
     {
       "model": "gpt-5-6-sol",
@@ -18807,6 +18861,8 @@
       "average_duration": 372.40000000000003,
       "benchmark_version": "0.10.0",
       "judge_model": "gpt-5.3-codex",
+      "task_set_id": "790b54ab98721177f6121dde1c979f3fc39cf555259032813b25bf9d6d2d6fed",
+      "bcquality_macro_f1_change": null,
       "f1": 0.282,
       "f1_ci_low": 0.28,
       "f1_ci_high": 0.285,
@@ -18825,7 +18881,8 @@
       "average_prompt_tokens": null,
       "average_completion_tokens": null,
       "average_total_tokens": null,
-      "average_ai_credits": null
+      "average_ai_credits": null,
+      "baseline": true
     },
     {
       "model": "gpt-5-6-terra",
@@ -18838,6 +18895,8 @@
       "average_duration": 342.43333333333334,
       "benchmark_version": "0.10.0",
       "judge_model": "gpt-5.3-codex",
+      "task_set_id": "790b54ab98721177f6121dde1c979f3fc39cf555259032813b25bf9d6d2d6fed",
+      "bcquality_macro_f1_change": null,
       "f1": 0.254,
       "f1_ci_low": 0.245,
       "f1_ci_high": 0.268,
@@ -18856,7 +18915,8 @@
       "average_prompt_tokens": null,
       "average_completion_tokens": null,
       "average_total_tokens": null,
-      "average_ai_credits": null
+      "average_ai_credits": null,
+      "baseline": true
     },
     {
       "model": "gpt-5-6-luna",
@@ -18869,6 +18929,8 @@
       "average_duration": 291.8,
       "benchmark_version": "0.10.0",
       "judge_model": "gpt-5.3-codex",
+      "task_set_id": "790b54ab98721177f6121dde1c979f3fc39cf555259032813b25bf9d6d2d6fed",
+      "bcquality_macro_f1_change": null,
       "f1": 0.279,
       "f1_ci_low": 0.259,
       "f1_ci_high": 0.313,
@@ -18887,7 +18949,8 @@
       "average_prompt_tokens": null,
       "average_completion_tokens": null,
       "average_total_tokens": null,
-      "average_ai_credits": null
+      "average_ai_credits": null,
+      "baseline": true
     },
     {
       "model": "gpt-5-3-codex",
@@ -18900,6 +18963,8 @@
       "average_duration": 337.23333333333335,
       "benchmark_version": "0.10.0",
       "judge_model": "gpt-5.3-codex",
+      "task_set_id": "790b54ab98721177f6121dde1c979f3fc39cf555259032813b25bf9d6d2d6fed",
+      "bcquality_macro_f1_change": null,
       "f1": 0.326,
       "f1_ci_low": 0.302,
       "f1_ci_high": 0.36,
@@ -18918,7 +18983,8 @@
       "average_prompt_tokens": null,
       "average_completion_tokens": null,
       "average_total_tokens": null,
-      "average_ai_credits": null
+      "average_ai_credits": null,
+      "baseline": true
     },
     {
       "model": "mai-code-1-1-flash",
@@ -18931,6 +18997,8 @@
       "average_duration": 183.79999999999998,
       "benchmark_version": "0.10.0",
       "judge_model": "gpt-5.3-codex",
+      "task_set_id": "790b54ab98721177f6121dde1c979f3fc39cf555259032813b25bf9d6d2d6fed",
+      "bcquality_macro_f1_change": null,
       "f1": 0.312,
       "f1_ci_low": 0.305,
       "f1_ci_high": 0.319,
@@ -18949,7 +19017,8 @@
       "average_prompt_tokens": 355684.3,
       "average_completion_tokens": 10238.4,
       "average_total_tokens": 365922.72425034037,
-      "average_ai_credits": 4.3219954695055565
+      "average_ai_credits": 4.3219954695055565,
+      "baseline": true
     },
     {
       "model": "gemini-3-7-flash",
@@ -18962,6 +19031,8 @@
       "average_duration": 539.5666666666666,
       "benchmark_version": "0.10.0",
       "judge_model": "gpt-5.3-codex",
+      "task_set_id": "790b54ab98721177f6121dde1c979f3fc39cf555259032813b25bf9d6d2d6fed",
+      "bcquality_macro_f1_change": null,
       "f1": 0.38,
       "f1_ci_low": 0.373,
       "f1_ci_high": 0.393,
@@ -18980,7 +19051,8 @@
       "average_prompt_tokens": 1094216.7333333334,
       "average_completion_tokens": 7654.766666666666,
       "average_total_tokens": 1101871.5070707072,
-      "average_ai_credits": 30.48832764130435
+      "average_ai_credits": 30.48832764130435,
+      "baseline": true
     },
     {
       "model": "gpt-5-6-luna",
@@ -18993,6 +19065,8 @@
       "average_duration": 69.97999999999999,
       "benchmark_version": "0.11.0",
       "judge_model": "gpt-5.3-codex",
+      "task_set_id": "790b54ab98721177f6121dde1c979f3fc39cf555259032813b25bf9d6d2d6fed",
+      "bcquality_macro_f1_change": null,
       "f1": 0.2,
       "f1_ci_low": 0.188,
       "f1_ci_high": 0.209,
@@ -19011,7 +19085,8 @@
       "average_prompt_tokens": null,
       "average_completion_tokens": null,
       "average_total_tokens": null,
-      "average_ai_credits": 4.545398947586206
+      "average_ai_credits": 4.545398947586206,
+      "baseline": true
     },
     {
       "model": "gpt-5-6-luna",
@@ -19033,6 +19108,12 @@
       "average_duration": 48.660000000000004,
       "benchmark_version": "0.11.0",
       "judge_model": "gpt-5.3-codex",
+      "task_set_id": "790b54ab98721177f6121dde1c979f3fc39cf555259032813b25bf9d6d2d6fed",
+      "bcquality_macro_f1_change": {
+        "mean": 0.1469453075862069,
+        "ci_low": 0.08964107762805043,
+        "ci_high": 0.2037204213790412
+      },
       "f1": 0.349,
       "f1_ci_low": 0.336,
       "f1_ci_high": 0.363,
@@ -19051,7 +19132,8 @@
       "average_prompt_tokens": null,
       "average_completion_tokens": null,
       "average_total_tokens": null,
-      "average_ai_credits": 2.2103813806896553
+      "average_ai_credits": 2.2103813806896553,
+      "baseline": false
     },
     {
       "model": "gpt-5-6-terra",
@@ -19064,6 +19146,8 @@
       "average_duration": 64.9,
       "benchmark_version": "0.11.0",
       "judge_model": "gpt-5.3-codex",
+      "task_set_id": "790b54ab98721177f6121dde1c979f3fc39cf555259032813b25bf9d6d2d6fed",
+      "bcquality_macro_f1_change": null,
       "f1": 0.167,
       "f1_ci_low": 0.156,
       "f1_ci_high": 0.188,
@@ -19082,7 +19166,8 @@
       "average_prompt_tokens": null,
       "average_completion_tokens": null,
       "average_total_tokens": null,
-      "average_ai_credits": 18.261912565517243
+      "average_ai_credits": 18.261912565517243,
+      "baseline": true
     }
   ]
 }
