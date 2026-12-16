@@ -1628,6 +1628,61 @@ class TestReplay:
         with pytest.raises(ValueError, match="no match trace"):
             legacy.replay()
 
+    @staticmethod
+    def _live(expected: list[ReviewComment], generated: list[ReviewComment], verdicts: list[bool | None]) -> CodeReviewResult:
+        judged = assign_judged_candidates(expected, [], generated, verdicts)
+        result = create_codereview_result(output=json.dumps([c.model_dump(mode="json") for c in generated]), expected_comments=list(expected))
+        scored = CodeReviewResult._scored_fields(expected, generated, judged.matched_pairs, judged.ignored_matched_pairs)
+        return result.model_copy(update={"expected_comments": expected, "generated_comments": generated, "match_trace": judged.trace, **scored})
+
+    @pytest.mark.parametrize("shared", ["expected", "generated"])
+    def test_repeated_object_replays_like_live_scoring_after_save_and_load(self, shared):
+        gold, other_gold = ReviewComment(file="a.al", line_start=1, body="issue"), ReviewComment(file="a.al", line_start=5, body="other issue")
+        first, second = ReviewComment(file="a.al", line_start=1, body="finding"), ReviewComment(file="a.al", line_start=2, body="finding again")
+        expected, generated = ([gold, gold], [first, second]) if shared == "expected" else ([gold, other_gold], [first, first])
+        live = self._live(expected, generated, [True] * 4)
+
+        loaded = BaseEvaluationResult.from_json(json.loads(live.model_dump_json()))
+
+        assert isinstance(loaded, CodeReviewResult)
+        assert live.matched_comment_count == 1
+        assert loaded.expected_comments[0] is not loaded.expected_comments[1]
+        assert loaded.replay() == loaded
+        assert loaded.replay().matched_comment_count == 1
+
+    def test_value_equal_distinct_comments_record_no_aliases(self):
+        gold = ReviewComment(file="a.al", line_start=1, body="issue")
+        generated = [ReviewComment(file="a.al", line_start=1, body="finding"), ReviewComment(file="a.al", line_start=2, body="finding again")]
+        live = self._live([gold, gold.model_copy()], generated, [True] * 4)
+
+        loaded = BaseEvaluationResult.from_json(json.loads(live.model_dump_json()))
+
+        assert isinstance(loaded, CodeReviewResult)
+        assert live.match_trace is not None
+        assert live.match_trace.aliases == []
+        assert (live.matched_comment_count, loaded.replay()) == (2, loaded)
+
+    def test_alias_that_does_not_fit_the_comments_is_rejected(self):
+        gold = ReviewComment(file="a.al", line_start=1, body="issue")
+        live = self._live([gold, gold], [ReviewComment(file="a.al", line_start=1, body="finding")], [True, True])
+        edited = live.model_copy(update={"expected_comments": [gold, gold.model_copy(update={"body": "a different issue"})]})
+
+        with pytest.raises(ValueError, match="alias"):
+            edited.replay()
+
+    def test_trace_saved_without_aliases_still_loads(self, tmp_path):
+        result, _ = self._evaluate(tmp_path, {("first", "first"): True})
+        payload = result.model_dump(mode="json")
+        del payload["match_trace"]["aliases"]
+
+        loaded = BaseEvaluationResult.from_json(payload)
+
+        assert isinstance(loaded, CodeReviewResult)
+        assert result.match_trace is not None
+        assert result.match_trace.aliases == []
+        assert loaded == result
+        assert loaded.replay() == loaded
+
 
 class TestScoreCounts:
     def test_basic_precision_recall(self):

@@ -195,6 +195,25 @@ class GeneratedCommentMatch(BaseModel):
     gold_index: int | None = Field(default=None, ge=0)
 
 
+CommentRole = Literal["expected", "ignored", "generated"]
+
+
+class CommentAlias(BaseModel):
+    """A list position that holds the same comment object as an earlier position.
+
+    Assignment treats one object as one comment, so the trace records such aliases explicitly: a saved and
+    reloaded result has distinct objects and would otherwise be replayed differently. Gold aliases may span
+    the expected and ignored lists; generated aliases stay within the generated list.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    role: CommentRole
+    index: int = Field(ge=0)
+    of_role: CommentRole
+    of_index: int = Field(ge=0)
+
+
 class CodeReviewMatchTrace(BaseModel):
     """Replayable record of how generated comments were matched; holds indices and decisions only, no comment text or judge prose."""
 
@@ -205,6 +224,8 @@ class CodeReviewMatchTrace(BaseModel):
     candidates: list[MatchCandidate] = Field(default_factory=list)
     # One per generated comment, in review output order.
     generated: list[GeneratedCommentMatch] = Field(default_factory=list)
+    # Positions that repeat an earlier comment object; empty for parsed reviews and loaded datasets.
+    aliases: list[CommentAlias] = Field(default_factory=list)
 
     @property
     def missing_verdict_count(self) -> int:
@@ -241,6 +262,29 @@ def _generated_match(candidates: list[MatchCandidate]) -> GeneratedCommentMatch:
             return GeneratedCommentMatch(outcome=outcome, gold_index=candidate.gold_index)
     outcomes = {candidate.outcome for candidate in candidates}
     return GeneratedCommentMatch(outcome=next((generated for outcome, generated in _UNMATCHED_PRECEDENCE.items() if outcome in outcomes), GeneratedOutcome.NO_CANDIDATE))
+
+
+def _comment_aliases(expected_comments: list[ReviewComment], ignored_comments: list[ReviewComment], generated_comments: list[ReviewComment]) -> list[CommentAlias]:
+    aliases: list[CommentAlias] = []
+    for group in ((("expected", expected_comments), ("ignored", ignored_comments)), (("generated", generated_comments),)):
+        first: dict[int, tuple[CommentRole, int]] = {}
+        for role, comments in group:
+            for index, comment in enumerate(comments):
+                if (seen := first.setdefault(id(comment), (role, index))) != (role, index):
+                    aliases.append(CommentAlias(role=role, index=index, of_role=seen[0], of_index=seen[1]))
+    return aliases
+
+
+def _restore_aliases(
+    expected_comments: list[ReviewComment], ignored_comments: list[ReviewComment], generated_comments: list[ReviewComment], aliases: list[CommentAlias]
+) -> tuple[list[ReviewComment], list[ReviewComment], list[ReviewComment]]:
+    lists: dict[CommentRole, list[ReviewComment]] = {"expected": list(expected_comments), "ignored": list(ignored_comments), "generated": list(generated_comments)}
+    for alias in aliases:
+        target, source = lists[alias.role], lists[alias.of_role]
+        if alias.index >= len(target) or alias.of_index >= len(source) or target[alias.index] != source[alias.of_index]:
+            raise ValueError(f"comment alias {alias.role}[{alias.index}] -> {alias.of_role}[{alias.of_index}] does not fit the result's comments")
+        target[alias.index] = source[alias.of_index]
+    return lists["expected"], lists["ignored"], lists["generated"]
 
 
 def assign_judged_candidates(
@@ -289,7 +333,8 @@ def assign_judged_candidates(
             )
         )
     generated = [_generated_match([c for c in candidates if c.generated_index == index]) for index in range(len(generated_comments))]
-    return JudgedReview(matched_pairs, ignored_matched_pairs, CodeReviewMatchTrace(candidates=candidates, generated=generated))
+    aliases = _comment_aliases(expected_comments, ignored_comments, generated_comments)
+    return JudgedReview(matched_pairs, ignored_matched_pairs, CodeReviewMatchTrace(candidates=candidates, generated=generated, aliases=aliases))
 
 
 def _severity_mean_absolute_error(matched_pairs: list[tuple[ReviewComment, ReviewComment]]) -> float:
@@ -416,14 +461,19 @@ class CodeReviewResult(JudgeScoredEvaluationResult):
         if self.match_trace is None:
             raise ValueError(f"{self.instance_id}: no match trace to replay (invalid output, or recorded before match traces)")
         verdicts = [None if c.decision is JudgeDecision.MISSING else c.decision is JudgeDecision.MATCH for c in self.match_trace.candidates]
-        judged = assign_judged_candidates(self.expected_comments, self.ignored_comments, self.generated_comments, verdicts)
+        # Saving and loading breaks object identity, so recorded aliases are restored before assignment.
+        try:
+            expected, ignored, generated = _restore_aliases(self.expected_comments, self.ignored_comments, self.generated_comments, self.match_trace.aliases)
+        except ValueError as exc:
+            raise ValueError(f"{self.instance_id}: {exc}") from exc
+        judged = assign_judged_candidates(expected, ignored, generated, verdicts)
         recorded = [(c.gold_kind, c.gold_index, c.generated_index) for c in self.match_trace.candidates]
         if [(c.gold_kind, c.gold_index, c.generated_index) for c in judged.trace.candidates] != recorded:
             raise ValueError(f"{self.instance_id}: match trace candidates do not fit the result's comments")
         return self.model_copy(
             update={
                 "match_trace": judged.trace,
-                **self._scored_fields(self.expected_comments, self.generated_comments, judged.matched_pairs, judged.ignored_matched_pairs),
+                **self._scored_fields(expected, generated, judged.matched_pairs, judged.ignored_matched_pairs),
             }
         )
 
