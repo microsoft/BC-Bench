@@ -269,13 +269,15 @@ def assign_judged_candidates(
     confirmed = {kind: [pair for pair, (pair_kind, *_), decision in zip(pairs, keys, decisions, strict=True) if pair_kind is kind and decision is JudgeDecision.MATCH] for kind in GoldKind}
     matched_pairs, ignored_matched_pairs = assign_comment_matches(confirmed[GoldKind.EXPECTED], confirmed[GoldKind.IGNORED])
 
-    # Map assignments back by (kind, gold identity, generated identity), consuming each once.
+    # Map assignments back by (kind, gold identity, generated identity). A comment object may repeat in a
+    # list, so only an assigned candidate consumes its key; a rejected or missing one never does.
     unclaimed = {(GoldKind.EXPECTED, id(gold), id(gen)) for gold, gen in matched_pairs} | {(GoldKind.IGNORED, id(gold), id(gen)) for gold, gen in ignored_matched_pairs}
     candidates: list[MatchCandidate] = []
     for (kind, gold, generated), (gold_comment, generated_comment), decision in zip(keys, pairs, decisions, strict=True):
         key = (kind, id(gold_comment), id(generated_comment))
         assigned = decision is JudgeDecision.MATCH and key in unclaimed
-        unclaimed.discard(key)
+        if assigned:
+            unclaimed.discard(key)
         candidates.append(
             MatchCandidate(
                 gold_kind=kind,

@@ -1534,6 +1534,30 @@ class TestMatchTrace:
             GeneratedCommentMatch(outcome=GeneratedOutcome.MATCHED_EXPECTED, gold_index=0),
         ]
 
+    @pytest.mark.parametrize("earlier", [False, None])
+    @pytest.mark.parametrize("repeated", ["expected", "generated"])
+    def test_repeated_comment_object_keeps_trace_consistent_with_scores(self, earlier, repeated):
+        gold = ReviewComment(file="a.al", line_start=1, body="issue")
+        generated = ReviewComment(file="a.al", line_start=1, body="finding")
+        expected, review = ([gold, gold], [generated]) if repeated == "expected" else ([gold], [generated, generated])
+
+        judged = assign_judged_candidates(expected, [], review, [earlier, True])
+
+        assert judged.matched_pairs == [(gold, generated)]
+        assert [c.outcome for c in judged.trace.candidates] == [CandidateOutcome.REJECTED if earlier is False else CandidateOutcome.MISSING_VERDICT, CandidateOutcome.ASSIGNED]
+        matched = [m for m in judged.trace.generated if m.outcome is GeneratedOutcome.MATCHED_EXPECTED]
+        assert len(matched) == len(judged.matched_pairs)
+        assert matched[0].gold_index == (1 if repeated == "expected" else 0)
+
+    def test_repeated_comment_object_confirmed_twice_is_assigned_once(self):
+        gold = ReviewComment(file="a.al", line_start=1, body="issue")
+        generated = ReviewComment(file="a.al", line_start=1, body="finding")
+
+        judged = assign_judged_candidates([gold, gold], [], [generated], [True, True])
+
+        assert [c.outcome for c in judged.trace.candidates] == [CandidateOutcome.ASSIGNED, CandidateOutcome.CONFIRMED_UNASSIGNED]
+        assert judged.trace.generated == [GeneratedCommentMatch(outcome=GeneratedOutcome.MATCHED_EXPECTED, gold_index=0)]
+
     def test_trace_holds_no_comment_text(self):
         expected = [ReviewComment(file="a.al", line_start=1, body="gold-only wording")]
         generated = [ReviewComment(file="a.al", line_start=2, body="agent wording")]
