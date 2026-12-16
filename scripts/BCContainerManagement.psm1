@@ -185,57 +185,51 @@ function Initialize-ContainerForDevelopment() {
     $containerModulePath = "C:\Run\bcbench\BCContainerManagement.psm1"
     Copy-FileToBcContainer -containerName $ContainerName -localpath $BCContainerModule -containerPath $containerModulePath
 
-    # BcContainerHelper runs BC27 scripts through docker exec, where Invoke-Sqlcmd cannot load the SqlServer module.
-    # Use a PS session for this step only; the setting only affects BC27 containers.
-    [bool] $usePsSessionForBc27 = $bcContainerHelperConfig.usePsSessionForBc27
-    $bcContainerHelperConfig.usePsSessionForBc27 = $true
-    try {
-        Invoke-ScriptInBcContainer -containerName $ContainerName -scriptblock {
-            param([string] $ContainerModule, [System.Version] $RepoVersion, [string] $DatabaseName = "CRONUS")
+    # BC27 runs Invoke-ScriptInBcContainer through docker exec, where Invoke-Sqlcmd cannot load the SqlServer module.
+    # An explicit PS session fails loudly instead of silently falling back to docker exec.
+    $session = Get-BcContainerSession -containerName $ContainerName -silent
 
-            Import-Module $ContainerModule -DisableNameChecking -Force
+    Invoke-Command -Session $session -ErrorAction Stop -ArgumentList $containerModulePath, $RepoVersion -ScriptBlock {
+        param([string] $ContainerModule, [System.Version] $RepoVersion, [string] $DatabaseName = "CRONUS")
 
-            $server = Get-NAVServerInstance
-            Write-Host "Server: $($server.ServerInstance)" -ForegroundColor Green
+        Import-Module $ContainerModule -DisableNameChecking -Force
 
-            if (-not(Test-Database -DatabaseName $DatabaseName)) {
-                throw "Database $DatabaseName does not exist"
+        $server = Get-NAVServerInstance
+        Write-Host "Server: $($server.ServerInstance)" -ForegroundColor Green
+
+        if (-not(Test-Database -DatabaseName $DatabaseName)) {
+            throw "Database $DatabaseName does not exist"
+        }
+
+        $installedApps = @(Get-NAVAppInfo -ServerInstance $server.ServerInstance)
+
+        # Check that all apps are moved to the dev scope and that the version is reset to the repo version
+        # If they are, we can skip the rest of the script
+        if (-not ($installedApps | Where-Object { $_.Scope -eq 'Global' })) {
+            Write-Host "All apps are already in the Dev Scope" -ForegroundColor Yellow
+            if (-not ($installedApps | Where-Object { $_.Version -notmatch "\d+\.\d+\.0\.0" })) {
+                Write-Host "All apps are already at version $($RepoVersion).0.0" -ForegroundColor Yellow
+                return
             }
+        }
 
-            $installedApps = @(Get-NAVAppInfo -ServerInstance $server.ServerInstance)
+        Stop-NAVServerInstance -ServerInstance $server.ServerInstance
 
-            # Check that all apps are moved to the dev scope and that the version is reset to the repo version
-            # If they are, we can skip the rest of the script
-            if (-not ($installedApps | Where-Object { $_.Scope -eq 'Global' })) {
-                Write-Host "All apps are already in the Dev Scope" -ForegroundColor Yellow
-                if (-not ($installedApps | Where-Object { $_.Version -notmatch "\d+\.\d+\.0\.0" })) {
-                    Write-Host "All apps are already at version $($RepoVersion).0.0" -ForegroundColor Yellow
-                    return
+        Write-Host "Moving $($installedApps.Count) apps to Dev Scope and setting version to $($RepoVersion).0.0"
+        try {
+            $installedApps | ForEach-Object {
+                if ($_.Scope -eq 'Global') {
+                    Move-AppIntoDevScope -Name ($_.Name) -DatabaseName $DatabaseName
+                }
+                if ($_.Version -ne "$($RepoVersion.Major).$($RepoVersion.Minor).0.0") {
+                    Set-AppVersion -Name ($_.Name) -DatabaseName $DatabaseName -Major $RepoVersion.Major -Minor $RepoVersion.Minor
                 }
             }
-
-            Stop-NAVServerInstance -ServerInstance $server.ServerInstance
-
-            Write-Host "Moving $($installedApps.Count) apps to Dev Scope and setting version to $($RepoVersion).0.0"
-            try {
-                $installedApps | ForEach-Object {
-                    if ($_.Scope -eq 'Global') {
-                        Move-AppIntoDevScope -Name ($_.Name) -DatabaseName $DatabaseName
-                    }
-                    if ($_.Version -ne "$($RepoVersion.Major).$($RepoVersion.Minor).0.0") {
-                        Set-AppVersion -Name ($_.Name) -DatabaseName $DatabaseName -Major $RepoVersion.Major -Minor $RepoVersion.Minor
-                    }
-                }
-            }
-            finally {
-                Write-Host "Starting server instance $($server.ServerInstance)" -ForegroundColor Green
-                Start-NAVServerInstance -ServerInstance $server.ServerInstance
-            }
-
-        } -argumentList $containerModulePath, $RepoVersion
-    }
-    finally {
-        $bcContainerHelperConfig.usePsSessionForBc27 = $usePsSessionForBc27
+        }
+        finally {
+            Write-Host "Starting server instance $($server.ServerInstance)" -ForegroundColor Green
+            Start-NAVServerInstance -ServerInstance $server.ServerInstance
+        }
     }
 }
 
