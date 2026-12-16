@@ -33,7 +33,25 @@ function Invoke-SqlCommand() {
     }
 
     Write-Verbose "Executing SQL query ($Server): ""$Command"""
-    Invoke-Sqlcmd -Query $Command @Options
+    # BC27 loads Microsoft.Data.SqlClient 6.0 for the NAV modules, which prevents SqlServer from loading in the same process.
+    [string]$sqlFile = Join-Path ([System.IO.Path]::GetTempPath()) "$([guid]::NewGuid()).sql"
+    [string]$timeoutArg = if ($CommandTimeout) { "-QueryTimeout $CommandTimeout" } else { '' }
+    Set-Content -Path $sqlFile -Value $Command -Encoding utf8
+    try {
+        $output = pwsh -NoProfile -NonInteractive -Command "
+            `$WarningPreference = 'SilentlyContinue'
+            `$ProgressPreference = 'SilentlyContinue'
+            Import-Module SqlServer -ErrorAction Stop
+            Invoke-Sqlcmd -InputFile '$sqlFile' -Encrypt Optional $timeoutArg -ErrorAction Stop
+        "
+        if ($LASTEXITCODE -ne 0) {
+            throw "SQL command failed in a separate pwsh process (exit code $LASTEXITCODE)"
+        }
+        return $output
+    }
+    finally {
+        Remove-Item -Path $sqlFile -Force -ErrorAction SilentlyContinue
+    }
 }
 
 <#
