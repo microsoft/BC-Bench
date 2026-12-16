@@ -1,8 +1,0 @@
-{%- if include.value != nil -%}
-  {{ include.value | times: 100.0 | round: 1 }}%
-  {%- if include.low != nil and include.high != nil -%}
-    <small class="interval">{{ include.low | times: 100.0 | round: 1 }}–{{ include.high | times: 100.0 | round: 1 }}%</small>
-  {%- endif -%}
-{%- else -%}
-  —
-{%- endif -%}
