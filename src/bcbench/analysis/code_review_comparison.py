@@ -7,7 +7,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, NonNegativeFloat, NonNegativeInt, PositiveInt, StrictBool
 
 from bcbench.results.codereview import CodeReviewResultSummary
-from bcbench.results.review_comparison import ComparisonKey, bcquality_revision, comparison_key, paired_macro_f1, task_set_id
+from bcbench.results.review_comparison import ComparisonKey, bcquality_revision, comparison_key_or_reason, paired_macro_f1_or_reason, task_set_id
 
 type Rate = Annotated[float, Field(ge=0, le=1)]
 type Digest = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
@@ -125,11 +125,15 @@ class Cohort:
             if named.exists():
                 raise ValueError(f"{folder}: expected only a full run summary")
             summary = CodeReviewResultSummary.model_validate_json(full.read_bytes())
-        key = comparison_key(summary)
-        if key is None or summary.model != arm.model:
-            raise ValueError(f"{folder}: missing or incompatible model, harness, benchmark, judge or task set")
-        if not summary.github_run_id or summary.github_run_id in self.run_ids:
-            raise ValueError(f"{folder}: missing or reused run ID")
+        key = comparison_key_or_reason(summary)
+        if isinstance(key, str):
+            raise ValueError(f"{folder}: {key}")  # noqa: TRY004 - the string describes invalid artifact data, not a type error
+        if summary.model != arm.model:
+            raise ValueError(f"{folder}: model differs from the manifest")
+        if not summary.github_run_id:
+            raise ValueError(f"{folder}: missing run ID")
+        if summary.github_run_id in self.run_ids:
+            raise ValueError(f"{folder}: reused run ID")
         self.run_ids.add(summary.github_run_id)
         revision = bcquality_revision(summary.experiment)
         if bool(revision) != arm.bcquality:
@@ -140,7 +144,10 @@ class Cohort:
         tasks = self.task_set
         if summary.total > tasks.total or (summary.total == tasks.total and key.task_set_id != tasks.task_set_id):
             raise ValueError(f"{folder}: wrong task set")
-        self.keys.add(key._replace(task_set_id=tasks.task_set_id))
+        key = key._replace(task_set_id=tasks.task_set_id)
+        if self.keys and (reason := next(iter(self.keys)).mismatch(key)):
+            raise ValueError(f"{folder}: {reason}")
+        self.keys.add(key)
         return summary
 
 
@@ -302,16 +309,22 @@ def _render(study: Study, cohort: Cohort, results: list[Result], provenance: str
         off, on = complete.get((model, False)), complete.get((model, True))
         ranges = f"{_spread(off) if off and findings else 'n/a'} | {_spread(on) if on and findings else 'n/a'}"
         if not off or not on:
-            lines.append(f"| {model} | {ranges} | n/a | no complete pair | n/a |")
+            missing = " and ".join(label for label, arm in (("off", off), ("on", on)) if not arm)
+            lines.append(f"| {model} | {ranges} | n/a | Missing or incomplete {missing} runs | n/a |")
             continue
         selection = cohort.selection
-        eligible_selector = not selection or ":" not in selection.name or selection.article_effect_eligible is True
-        effect = paired_macro_f1(off.runs, on.runs) if findings and clean and eligible_selector else None
+        if not findings or not clean:
+            effect = "Missing positive cases" if not findings else "Missing clean cases"
+        elif selection and ":" in selection.name and selection.article_effect_eligible is not True:
+            effect = "Article filter not eligible for a paired comparison"
+        else:
+            effect = paired_macro_f1_or_reason(off.runs, on.runs)
         cost = on.credits - off.credits if on.credits is not None and off.credits is not None else None
-        interval = "insufficient data"
-        if effect and effect.ci_low is not None and effect.ci_high is not None:
-            interval = f"[{effect.ci_low:+.4f}, {effect.ci_high:+.4f}]"
-        change = f"{effect.mean:+.4f}" if effect else "n/a"
+        if isinstance(effect, str):
+            change, interval = "n/a", effect
+        else:
+            change = f"{effect.mean:+.4f}"
+            interval = "No variation or unstable bootstrap" if effect.ci_low is None or effect.ci_high is None else f"[{effect.ci_low:+.4f}, {effect.ci_high:+.4f}]"
         lines.append(f"| {model} | {ranges} | {change} | {interval} | {_format(cost)} |")
     return "\n".join(lines)
 
@@ -329,8 +342,12 @@ def compare(manifest: Path) -> str:
         raise ValueError("Supply one directory or null per declared repeat")
     cohort = Cohort(study.suite)
     results = [_summarize(arm, manifest.parent, cohort) for arm in study.arms]
-    if len(cohort.keys) != 1 or len(cohort.branches) != 1 or len(cohort.revisions) > 1:
-        raise ValueError("Require one benchmark, harness, experiment, branch, judge and BCQuality revision")
+    if not cohort.keys:
+        raise ValueError("Missing runs: supply at least one run directory")
+    if len(cohort.branches) != 1:
+        raise ValueError("Incompatible runs: git_branch differs")
+    if len(cohort.revisions) > 1:
+        raise ValueError("Incompatible runs: BCQuality revision differs")
     key = next(iter(cohort.keys))
     if isinstance(study.suite, FullRunPin) and task_set_id(cohort.tasks, study.suite.total) != study.suite.task_set_id:
         raise ValueError("Cannot verify full task set against observed IDs")

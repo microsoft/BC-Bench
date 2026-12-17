@@ -3,7 +3,7 @@ from bcbench_core.agent.experiment import ExperimentConfiguration
 from bcbench_core.stats import bootstrap_ci
 
 from bcbench.results.codereview import CodeReviewResultSummary
-from bcbench.results.review_comparison import comparison_key, is_baseline, paired_macro_f1, task_set_id
+from bcbench.results.review_comparison import comparison_key, is_baseline, paired_macro_f1, paired_macro_f1_or_reason, task_set_id
 from tests.conftest import create_codereview_result
 
 
@@ -36,25 +36,31 @@ def test_constant_task_differences_are_not_evidence_of_certainty():
 
 
 @pytest.mark.parametrize(
-    "changes",
+    ("changes", "reason"),
     [
-        {"agent_name": "BC PR Review"},
-        {"judge_model": "unknown"},
-        {"model": "other"},
-        {"agent_version": "2"},
-        {"benchmark_version": "other"},
-        {"valid_review_output_rate": 0.5},
-        {"github_run_id": "a"},
-        {"experiment": ExperimentConfiguration(plugins=["BCQuality@local"])},
-        {"experiment": ExperimentConfiguration(plugins=[f"BCQuality@{'a' * 40}"], skills_enabled=True)},
-        {"instance_results": {"y": 1}},
-        {"instance_results": {"x": float("nan")}},
+        ({"agent_name": "BC PR Review"}, "unsupported agent_name"),
+        ({"judge_model": "unknown"}, "Missing or unknown judge_model"),
+        ({"judge_model": "another-judge"}, "different judge_model"),
+        ({"model": "other"}, "model differs"),
+        ({"agent_version": "2"}, "different agent_version"),
+        ({"benchmark_version": "other"}, "different benchmark_version"),
+        ({"valid_review_output_rate": 0.5}, "invalid reviews"),
+        ({"github_run_id": None}, "Missing run ID"),
+        ({"github_run_id": "a"}, "Duplicate run ID"),
+        ({"experiment": ExperimentConfiguration(plugins=["BCQuality@local"])}, "pinned commit SHA"),
+        ({"experiment": ExperimentConfiguration(plugins=[f"BCQuality@{'a' * 40}"], skills_enabled=True)}, "different settings"),
+        ({"instance_results": {}}, "incomplete task scores"),
+        ({"instance_results": {"y": 1}}, "different task_set_id"),
+        ({"instance_results": {"x": float("nan")}}, "Invalid task F1"),
     ],
 )
-def test_incomparable_or_incomplete_pairs_are_withheld(changes):
+def test_incomparable_or_incomplete_pairs_are_withheld(changes, reason):
     off = _run("a", {"x": 0})
     on = _run("b", {"x": 1}, on=True).model_copy(update=changes)
     assert paired_macro_f1([off], [on]) is None
+    diagnosis = paired_macro_f1_or_reason([off], [on])
+    assert isinstance(diagnosis, str)
+    assert reason in diagnosis
 
 
 def test_task_set_identity_requires_full_coverage_and_ignores_order_and_scores():

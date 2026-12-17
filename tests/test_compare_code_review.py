@@ -120,15 +120,15 @@ def test_missing_failed_and_invalid_reviews_block_lift_and_ranking(study):
     markdown = report(("one", False, off), ("one", True, on), repeats=3)
     assert "| one | off | 1/6 | 3 | 1 | 1 | n/a |" in markdown
     assert "incomplete" in markdown
-    assert "no complete pair" in markdown
+    assert "Missing or incomplete off runs" in markdown
     assert "private failure details" not in markdown
 
 
 @pytest.mark.parametrize(
     ("change", "message"),
     [
-        ({"lsp": True}, "Require one benchmark"),
-        ({"revision": "b" * 40}, "Require one benchmark"),
+        ({"lsp": True}, "Incompatible runs: different settings"),
+        ({"revision": "b" * 40}, "Incompatible runs: BCQuality revision differs"),
         ({"revision": None}, "wrong BCQuality arm"),
     ],
 )
@@ -203,7 +203,7 @@ def test_clean_only_suite_reports_noise_without_recall_f1_or_lift(study):
     markdown = report(("one", False, [off]), ("one", True, [on]))
     assert "n/a | 0/0 | n/a | 1/1 | 1 |" in markdown
     assert "missing stratum" in markdown
-    assert "| one | n/a | n/a | n/a | insufficient data |" in markdown
+    assert "| one | n/a | n/a | n/a | Missing positive cases |" in markdown
 
 
 def test_article_filter_requires_explicit_eligibility_for_effect(study, tmp_path):
@@ -217,4 +217,16 @@ def test_article_filter_requires_explicit_eligibility_for_effect(study, tmp_path
         data["review_suite"].update(pin, article_effect_eligible=False)
         artifact.write_text(json.dumps(data), encoding="utf-8")
     markdown = report(("one", False, [off]), ("one", True, [on]), suite=pin)
-    assert "| one | one run | one run | n/a | insufficient data |" in markdown
+    assert "Article filter not eligible for a paired comparison" in markdown
+
+
+def test_constant_differences_keep_the_mean_and_explain_missing_interval(study):
+    run, report = study
+    markdown = report(("one", False, [run("off")]), ("one", True, [run("on", revision="a" * 40)]))
+    assert "| +0.0000 | No variation or unstable bootstrap | 0.0000 |" in markdown
+
+
+def test_missing_runs_are_not_reported_as_mixed_settings(study):
+    _, report = study
+    with pytest.raises(ValueError, match="Missing runs: supply at least one run directory"):
+        report(("one", False, [None]))
