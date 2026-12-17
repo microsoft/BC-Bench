@@ -258,3 +258,37 @@ jobs:
           --core-score "$CORE_SCORE" \
           --metric-definitions "$(Build.SourcesDirectory)/evaluator/metrics.py" \
           --metrics "bc_bench_metrics" ${{ iif(parameters.test_run, '', '--storage kusto') }}
+
+- ${{ if not(parameters.test_run) }}:
+  - job: publish_leaderboard
+    displayName: Publish the leaderboard branch
+    dependsOn: summarize
+    steps:
+    - checkout: self
+      persistCredentials: true
+      fetchDepth: 0
+    - template: /.azuredevops/templates/setup-python.yml@self
+    - task: DownloadPipelineArtifact@2
+      displayName: Download evaluation summary
+      inputs:
+        buildType: current
+        itemPattern: summary_*/evaluation_summary.json
+        targetPath: "$(Pipeline.Workspace)/summary"
+
+    - bash: |
+        set -euo pipefail
+        git config user.name "azure-pipelines[bot]"
+        git config user.email "azure-pipelines[bot]@users.noreply.github.com"
+
+        git fetch origin main
+        branch="leaderboard/${{ parameters.category }}/$(Build.BuildId)"
+        git checkout -b "$branch" origin/main
+
+        summary=$(ls -d "$(Pipeline.Workspace)"/summary/summary_* | sort -V | tail -1)/evaluation_summary.json
+        uv run bcbench result update "$summary"
+
+        git add "docs/_data/${{ parameters.category }}.json"
+        git commit -m "Update leaderboard: GitHub Copilot CLI (${{ parameters.model }}) - Build $(Build.BuildId)"
+        git push --set-upstream origin "$branch"
+      displayName: Push the leaderboard branch
+      workingDirectory: $(Build.SourcesDirectory)
