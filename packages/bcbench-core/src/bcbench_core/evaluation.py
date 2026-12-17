@@ -9,7 +9,7 @@ from collections.abc import Callable
 from typing import Protocol
 
 from bcbench_core.agent.harness import AgentHarness, AgentRequest, AgentResult
-from bcbench_core.exceptions import AgentError, AgentTimeoutError
+from bcbench_core.exceptions import AgentError, AgentFailedError, AgentTimeoutError
 
 __all__ = ["Category", "evaluate_task"]
 
@@ -42,27 +42,39 @@ def evaluate_task[C, A, R, N: str](
     request: AgentRequest[A],
     *,
     on_timeout: Callable[[C, AgentResult], R],
+    on_failure: Callable[[C, AgentResult, AgentFailedError], R],
 ) -> R:
     """Prepare the task in ``context``, run the agent on ``request`` and grade its work.
 
-    A timed-out agent is not graded: ``on_timeout`` scores it from what was observed before it was stopped
-    (never a response). Any other ``AgentError`` propagates: the attempt could not be evaluated.
+    An agent that failed on its own is not graded: it is scored from what was observed (never a response), by
+    ``on_timeout`` if it timed out and by ``on_failure`` for any other ``AgentFailedError``. Any other ``AgentError``
+    propagates: the attempt could not be evaluated.
     """
     category.prepare(context)
 
     try:
         result: AgentResult = harness.run(request)
     except AgentTimeoutError as e:
-        observed = AgentResult(metrics=e.metrics, experiment=e.config, transcript=e.transcript)
-        _log_result(observed)
-        logger.info("Agent timed out during execution, counting as failure.")
-        return on_timeout(context, observed)
+        _log_failure(e)
+        return on_timeout(context, _observed(e))
+    except AgentFailedError as e:
+        _log_failure(e)
+        return on_failure(context, _observed(e), e)
     except AgentError:
         logger.exception("Agent execution failed")
         raise
 
     _log_result(result)
     return category.grade(context, result)
+
+
+def _observed(error: AgentFailedError) -> AgentResult:
+    return AgentResult(metrics=error.metrics, experiment=error.config, transcript=error.transcript)
+
+
+def _log_failure(error: AgentFailedError) -> None:
+    _log_result(_observed(error))
+    logger.info(f"Agent failed during execution, counting as failure: {error}")
 
 
 def _log_result(result: AgentResult) -> None:

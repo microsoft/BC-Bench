@@ -7,6 +7,7 @@ from typing import Literal
 
 from bcbench_core.agent.harness import AgentResult
 from bcbench_core.evaluation import Category
+from bcbench_core.exceptions import AgentFailedError
 
 from bcbench.dataset import BaseDatasetEntry
 from bcbench.results import BaseEvaluationResult, EvaluationResultSummary, LeaderboardAggregate
@@ -45,6 +46,10 @@ class CategoryDefinition[E: BaseDatasetEntry]:
     def timeout_result(self, context: EvaluationContext[E], observed: AgentResult) -> BaseEvaluationResult:
         """The result for an agent that timed out, which is not graded; `on_timeout` for `evaluate_task`."""
         return self.result_type.create_agent_timeout_failure(context, observed)
+
+    def failure_result(self, context: EvaluationContext[E], observed: AgentResult, error: AgentFailedError) -> BaseEvaluationResult:
+        """The result for an agent that failed on its own, which is not graded; `on_failure` for `evaluate_task`."""
+        return self.result_type.create_agent_failure(context, observed, str(error))
 
     @property
     def base_entry_type(self) -> type[BaseDatasetEntry]:

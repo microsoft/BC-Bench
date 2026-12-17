@@ -61,6 +61,10 @@ class BaseEvaluationResult(BaseModel):
     def create_agent_timeout_failure[E: BaseDatasetEntry](cls, context: EvaluationContext[E], agent_result: AgentResult) -> Self:
         return cls(**cls._base_fields(context, agent_result), timeout=True, error_message="Agent timed out")
 
+    @classmethod
+    def create_agent_failure[E: BaseDatasetEntry](cls, context: EvaluationContext[E], agent_result: AgentResult, error_message: str) -> Self:
+        return cls(**cls._base_fields(context, agent_result), error_message=error_message)
+
     def save(self, output_dir: Path, result_file: str) -> None:
         output_file = output_dir / result_file
         output_dir.mkdir(parents=True, exist_ok=True)

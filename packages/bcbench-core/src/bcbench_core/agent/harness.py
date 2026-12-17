@@ -51,7 +51,8 @@ class AgentHarness[T, N: str = str](Protocol):
     """Runs an agent on tasks of type ``T``, identified by a harness name of type ``N``.
 
     ``identity`` checks the harness is usable and raises ``AgentError`` otherwise. ``run`` raises
-    ``AgentTimeoutError`` when the timeout is exceeded and ``AgentError`` for any other failure.
+    ``AgentTimeoutError`` when the timeout is exceeded, ``AgentFailedError`` when the agent failed on its own
+    (scored, not retried) and ``AgentError`` for any other failure.
     """
 
     def identity(self) -> AgentIdentity[N]: ...
