@@ -99,7 +99,9 @@ def evaluate_copilot(
         category.pipeline(agent_config).execute(context, harness)
     else:
         with log_group(_config.env.ci, f"{context.agent.harness} -- Entry: {entry_id}"):
-            result: BaseEvaluationResult = evaluate_task(definition.make(agent_config), context, harness, context.agent_request(), on_timeout=definition.timeout_result)
+            result: BaseEvaluationResult = evaluate_task(
+                definition.make(agent_config), context, harness, context.agent_request(), on_timeout=definition.timeout_result, on_failure=definition.failure_result
+            )
         result.save(run_dir, f"{entry_id}{RESULT_FILE_SUFFIX}")
 
     logger.info("Evaluation complete!")
@@ -165,7 +167,9 @@ def evaluate_claude_code(
         category.pipeline(agent_config).execute(context, harness)
     else:
         with log_group(_config.env.ci, f"{context.agent.harness} -- Entry: {entry_id}"):
-            result: BaseEvaluationResult = evaluate_task(definition.make(agent_config), context, harness, context.agent_request(), on_timeout=definition.timeout_result)
+            result: BaseEvaluationResult = evaluate_task(
+                definition.make(agent_config), context, harness, context.agent_request(), on_timeout=definition.timeout_result, on_failure=definition.failure_result
+            )
         result.save(run_dir, f"{entry_id}{RESULT_FILE_SUFFIX}")
 
     logger.info("Evaluation complete!")

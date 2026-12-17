@@ -136,10 +136,17 @@ class AgentError(Exception):
         super().__init__(message)
 
 
-class AgentTimeoutError(AgentError):
-    """The agent exceeded its timeout; carries what was observed before it was stopped."""
+class AgentFailedError(AgentError):
+    """The agent ran and failed on its own, e.g. its process exited with an error; carries what was observed.
+
+    Unlike any other ``AgentError``, this is the agent's result rather than an instability: it is scored, not retried.
+    """
 
     def __init__(self, message: str, metrics: AgentMetrics | None = None, config: ExperimentConfiguration | None = None, *, transcript: dict[str, JsonValue] | None = None) -> None:
         self.metrics = metrics
         self.config = config
         super().__init__(message, transcript=transcript)
+
+
+class AgentTimeoutError(AgentFailedError):
+    """The agent exceeded its timeout; carries what was observed before it was stopped."""

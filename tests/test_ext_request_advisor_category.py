@@ -4,7 +4,7 @@ from unittest.mock import MagicMock
 import pytest
 from bcbench_core.agent.harness import AgentRequest, AgentResult
 from bcbench_core.evaluation import evaluate_task
-from bcbench_core.exceptions import AgentTimeoutError
+from bcbench_core.exceptions import AgentFailedError, AgentTimeoutError
 
 from bcbench.categories.ext_request_advisor import ADVISOR_RESULT_FILE, DEFINITION, ExtRequestAdvisorCategory, ExtRequestAdvisorEntry
 from bcbench.results.base import JudgeBasedEvaluationResult
@@ -67,7 +67,7 @@ class TestEvaluateTask:
                 (request.work_dir / ADVISOR_RESULT_FILE).write_text(output, encoding="utf-8")
                 return AgentResult()
 
-        result = evaluate_task(CATEGORY_IMPL, context, WritingHarness(), context.agent_request(), on_timeout=DEFINITION.timeout_result)
+        result = evaluate_task(CATEGORY_IMPL, context, WritingHarness(), context.agent_request(), on_timeout=DEFINITION.timeout_result, on_failure=DEFINITION.failure_result)
 
         assert isinstance(result, JudgeBasedEvaluationResult)
         assert (result.category, result.output, result.timeout) == (CATEGORY, output, False)
@@ -78,8 +78,19 @@ class TestEvaluateTask:
         harness = MagicMock(spec=StubHarness)
         harness.run.side_effect = AgentTimeoutError("too slow")
 
-        result = evaluate_task(CATEGORY_IMPL, context, harness, context.agent_request(), on_timeout=DEFINITION.timeout_result)
+        result = evaluate_task(CATEGORY_IMPL, context, harness, context.agent_request(), on_timeout=DEFINITION.timeout_result, on_failure=DEFINITION.failure_result)
 
         assert isinstance(result, JudgeBasedEvaluationResult)
         assert (result.timeout, result.error_message) == (True, "Agent timed out")
+        assert result.judge_model == CATEGORY.judge_model
+
+    def test_agent_failure_creates_an_error_result(self, tmp_path):
+        context = _advisor_context(tmp_path)
+        harness = MagicMock(spec=StubHarness)
+        harness.run.side_effect = AgentFailedError("exited 1")
+
+        result = evaluate_task(CATEGORY_IMPL, context, harness, context.agent_request(), on_timeout=DEFINITION.timeout_result, on_failure=DEFINITION.failure_result)
+
+        assert isinstance(result, JudgeBasedEvaluationResult)
+        assert (result.timeout, result.error_message, result.status_label) == (False, "exited 1", "Error")
         assert result.judge_model == CATEGORY.judge_model
