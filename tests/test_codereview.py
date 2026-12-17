@@ -13,10 +13,25 @@ from bcbench.config import get_config
 from bcbench.dataset import CodeReviewEntry
 from bcbench.dataset.codereview import ReviewComment, Severity
 from bcbench.evaluate.codereview import CodeReviewPipeline
-from bcbench.evaluate.codereview_judge import LLMJudgeError, _parse_judge_results, judge_expected_and_ignored, judge_verdicts
+from bcbench.evaluate.codereview_judge import LLMJudgeError, _parse_judge_decisions, judge_review, judge_verdicts
 from bcbench.evaluate.review_parsing import parse_review_output
 from bcbench.results.base import BaseEvaluationResult
-from bcbench.results.codereview import CodeReviewResult, CodeReviewResultSummary, _score_counts, assign_comment_matches, candidate_comment_pairs
+from bcbench.results.codereview import (
+    CandidateOutcome,
+    CodeReviewMatchTrace,
+    CodeReviewResult,
+    CodeReviewResultSummary,
+    GeneratedCommentMatch,
+    GeneratedOutcome,
+    GoldKind,
+    JudgeDecision,
+    JudgedReview,
+    _score_counts,
+    assign_comment_matches,
+    assign_judged_candidates,
+    candidate_comment_pairs,
+    candidate_review_pairs,
+)
 from bcbench.types import AgentConfig, EvaluationCategory
 from tests.conftest import create_codereview_entry, create_codereview_result, create_evaluation_context
 
@@ -1015,7 +1030,7 @@ class TestCodeReviewPipeline:
         (context.repo_path / "review.json").write_text(json.dumps([c.model_dump(mode="json") for c in generated]), encoding="utf-8")
         pipeline = CodeReviewPipeline()
 
-        with patch("bcbench.evaluate.codereview_judge.judge_verdicts", side_effect=lambda pairs, *_args, **_kwargs: [e.body == g.body for e, g in pairs]) as judge:
+        with patch("bcbench.evaluate.codereview_judge.judge_decisions", side_effect=lambda pairs, *_args, **_kwargs: [e.body == g.body for e, g in pairs]) as judge:
             pipeline.evaluate(context, AgentResult())
 
         result = BaseEvaluationResult.from_json(json.loads(next(context.result_dir.glob("*.jsonl")).read_text(encoding="utf-8")))
@@ -1049,7 +1064,7 @@ class TestCodeReviewPipeline:
         pipeline = CodeReviewPipeline()
 
         with (
-            patch("bcbench.evaluate.codereview_judge.judge_verdicts", side_effect=lambda pairs, *_args, **_kwargs: [e.body == g.body for e, g in pairs]) as judge,
+            patch("bcbench.evaluate.codereview_judge.judge_decisions", side_effect=lambda pairs, *_args, **_kwargs: [e.body == g.body for e, g in pairs]) as judge,
             patch.object(pipeline, "save_result") as save,
         ):
             pipeline.evaluate(context, AgentResult())
@@ -1141,32 +1156,36 @@ class TestJudge:
 
     def test_parse_raises_when_result_file_missing(self, tmp_path):
         with pytest.raises(LLMJudgeError, match="no result file"):
-            _parse_judge_results(tmp_path / _config.judge.result_file, num_pairs=1)
+            _parse_judge_decisions(tmp_path / _config.judge.result_file, num_pairs=1)
 
     def test_parse_raises_on_invalid_json(self, tmp_path):
         result_path = tmp_path / _config.judge.result_file
         result_path.write_text("not json", encoding="utf-8")
 
         with pytest.raises(LLMJudgeError, match="not valid JSON"):
-            _parse_judge_results(result_path, num_pairs=1)
+            _parse_judge_decisions(result_path, num_pairs=1)
 
     def test_parse_raises_when_not_a_list(self, tmp_path):
         result_path = tmp_path / _config.judge.result_file
         result_path.write_text('{"pair": 1, "match": true}', encoding="utf-8")
 
         with pytest.raises(LLMJudgeError, match="must be a JSON list"):
-            _parse_judge_results(result_path, num_pairs=1)
+            _parse_judge_decisions(result_path, num_pairs=1)
 
-    def test_parse_missing_pair_counts_as_not_confirmed(self, tmp_path):
+    def test_parse_missing_pair_is_distinct_from_rejected(self, tmp_path):
         result_path = tmp_path / _config.judge.result_file
-        result_path.write_text('[{"pair": 1, "match": true}]', encoding="utf-8")
+        result_path.write_text('[{"pair": 1, "match": true}, {"pair": 3, "match": false}]', encoding="utf-8")
 
-        assert _parse_judge_results(result_path, num_pairs=2) == [True, False]
+        assert _parse_judge_decisions(result_path, num_pairs=3) == [True, None, False]
+
+    def test_judge_verdicts_scores_missing_pair_as_not_confirmed(self, tmp_path):
+        with patch("bcbench.evaluate.codereview_judge.invoke_copilot", return_value=(None, '[{"pair": 1, "match": true}]')):
+            assert judge_verdicts([self._pair(10), self._pair(20)], work_dir=tmp_path) == [True, False]
 
     def test_parse_falls_back_to_stdout_when_file_missing(self, tmp_path):
         result_path = tmp_path / _config.judge.result_file
 
-        assert _parse_judge_results(result_path, num_pairs=1, stdout='```json\n[{"pair": 1, "match": true}]\n```') == [True]
+        assert _parse_judge_decisions(result_path, num_pairs=1, stdout='```json\n[{"pair": 1, "match": true}]\n```') == [True]
 
     @pytest.mark.parametrize("source", ["file", "stdout"])
     def test_parse_patch_with_identical_repeated_array(self, tmp_path, source):
@@ -1176,7 +1195,7 @@ class TestJudge:
         if source == "file":
             result_path.write_text(output, encoding="utf-8")
 
-        assert _parse_judge_results(result_path, num_pairs=1, stdout=output) == [True]
+        assert _parse_judge_decisions(result_path, num_pairs=1, stdout=output) == [True]
 
     @pytest.mark.parametrize(
         "wrapper",
@@ -1202,12 +1221,12 @@ class TestJudge:
         if source == "file":
             result_path.write_text(output, encoding="utf-8")
 
-        assert _parse_judge_results(result_path, num_pairs=2, stdout=output) == [True, False]
+        assert _parse_judge_decisions(result_path, num_pairs=2, stdout=output) == [True, False]
 
     def test_parse_accepts_identical_arrays_with_different_json_formatting(self, tmp_path):
         output = '[{"pair":1,"match":true,"reasoning":"same"}]\n[\n  {"reasoning":"s\\u0061me", "match":true, "pair":1}\n]'
 
-        assert _parse_judge_results(tmp_path / _config.judge.result_file, num_pairs=1, stdout=output) == [True]
+        assert _parse_judge_decisions(tmp_path / _config.judge.result_file, num_pairs=1, stdout=output) == [True]
 
     @pytest.mark.parametrize(
         "other",
@@ -1227,7 +1246,7 @@ class TestJudge:
             result_path.write_text(output, encoding="utf-8")
 
         with pytest.raises(LLMJudgeError, match="conflicting JSON arrays"):
-            _parse_judge_results(result_path, num_pairs=1, stdout=output)
+            _parse_judge_decisions(result_path, num_pairs=1, stdout=output)
 
     @pytest.mark.parametrize(
         "output",
@@ -1255,7 +1274,7 @@ class TestJudge:
             result_path.write_text(output, encoding="utf-8")
 
         with pytest.raises(LLMJudgeError):
-            _parse_judge_results(result_path, num_pairs=2, stdout=output)
+            _parse_judge_decisions(result_path, num_pairs=2, stdout=output)
 
     @pytest.mark.parametrize(
         "output",
@@ -1266,13 +1285,13 @@ class TestJudge:
     )
     def test_parse_does_not_extract_array_from_non_list_json(self, tmp_path, output):
         with pytest.raises(LLMJudgeError, match="must be a JSON list"):
-            _parse_judge_results(tmp_path / _config.judge.result_file, num_pairs=1, stdout=output)
+            _parse_judge_decisions(tmp_path / _config.judge.result_file, num_pairs=1, stdout=output)
 
     def test_parse_prefers_result_file_over_conflicting_stdout(self, tmp_path):
         result_path = tmp_path / _config.judge.result_file
         result_path.write_text('[{"pair":1,"match":false}]', encoding="utf-8")
 
-        assert _parse_judge_results(result_path, num_pairs=1, stdout='[{"pair":1,"match":true}]') == [False]
+        assert _parse_judge_decisions(result_path, num_pairs=1, stdout='[{"pair":1,"match":true}]') == [False]
 
     @pytest.mark.parametrize("output", ["", "not json", '{"verdicts":[{"pair":1,"match":true}]'])
     def test_parse_does_not_fall_back_from_invalid_result_file(self, tmp_path, output):
@@ -1280,7 +1299,7 @@ class TestJudge:
         result_path.write_text(output, encoding="utf-8")
 
         with pytest.raises(LLMJudgeError):
-            _parse_judge_results(result_path, num_pairs=1, stdout='[{"pair":1,"match":true}]')
+            _parse_judge_decisions(result_path, num_pairs=1, stdout='[{"pair":1,"match":true}]')
 
     def test_empty_pairs_skips_judge(self):
         assert judge_verdicts([], work_dir=Path()) == []
@@ -1362,109 +1381,307 @@ class TestJudge:
         mock_invoke.assert_called_once()
 
 
-class TestJudgeExpectedAndIgnored:
+class TestJudgeReview:
     @staticmethod
-    def _pair(line: int, body: str) -> tuple[ReviewComment, ReviewComment]:
-        expected = ReviewComment(file="src/app.al", line_start=line, body=body, severity=Severity.MEDIUM)
+    def _comments(line: int, body: str) -> tuple[ReviewComment, ReviewComment]:
+        gold = ReviewComment(file="src/app.al", line_start=line, body=body, severity=Severity.MEDIUM)
         generated = ReviewComment(file="src/app.al", line_start=line, body=f"gen {body}", severity=Severity.MEDIUM)
-        return expected, generated
+        return gold, generated
 
     def test_single_pass_splits_expected_and_ignored(self, tmp_path):
-        expected_pairs = [self._pair(10, "exp-a"), self._pair(20, "exp-b")]
-        ignored_pairs = [self._pair(30, "ign-a"), self._pair(40, "ign-b")]
+        (exp_a, gen_a), (exp_b, gen_b) = self._comments(10, "exp-a"), self._comments(20, "exp-b")
+        ign_a, ign_b = self._comments(30, "ign-a")[0], self._comments(40, "ign-b")[0]
+        expected, ignored, generated = [exp_a, exp_b], [ign_a, ign_b], [gen_a, gen_b]
+        pairs = candidate_review_pairs(expected, ignored, generated)
+        verdicts = [pair in [(exp_a, gen_a), (ign_b, gen_b)] for pair in pairs]
 
-        with patch("bcbench.evaluate.codereview_judge.judge_verdicts", return_value=[True, False, False, True]) as mock_verdicts:
-            validated_expected, validated_ignored = judge_expected_and_ignored(expected_pairs, ignored_pairs, work_dir=tmp_path)
+        with patch("bcbench.evaluate.codereview_judge.judge_decisions", return_value=verdicts) as judge:
+            judged = judge_review(expected, ignored, generated, work_dir=tmp_path)
 
-        # A single judge pass over the concatenation — no second call, so no stale-verdict risk.
-        mock_verdicts.assert_called_once()
-        assert mock_verdicts.call_args.args[0] == expected_pairs + ignored_pairs
-        assert validated_expected == [expected_pairs[0]]
-        assert validated_ignored == [ignored_pairs[1]]
+        # A single judge pass over the concatenation - no second call, so no stale-verdict risk.
+        judge.assert_called_once_with(pairs, tmp_path, model=_config.judge.code_review_model)
+        assert judged.matched_pairs == [(exp_a, gen_a)]
+        assert judged.ignored_matched_pairs == [(ign_b, gen_b)]
 
     def test_empty_buckets_return_empty(self, tmp_path):
-        with patch("bcbench.evaluate.codereview_judge.judge_verdicts", return_value=[]):
-            assert judge_expected_and_ignored([], [], work_dir=tmp_path) == ([], [])
+        with patch("bcbench.evaluate.codereview_judge.judge_decisions", return_value=[]):
+            judged = judge_review([], [], [], work_dir=tmp_path)
+
+        assert judged == JudgedReview([], [], CodeReviewMatchTrace())
 
     def test_only_ignored_bucket(self, tmp_path):
-        ignored_pairs = [self._pair(30, "ign-a")]
+        ignored, generated = self._comments(30, "ign-a")
 
-        with patch("bcbench.evaluate.codereview_judge.judge_verdicts", return_value=[True]):
-            validated_expected, validated_ignored = judge_expected_and_ignored([], ignored_pairs, work_dir=tmp_path)
+        with patch("bcbench.evaluate.codereview_judge.judge_decisions", return_value=[True]):
+            judged = judge_review([], [ignored], [generated], work_dir=tmp_path)
 
-        assert validated_expected == []
-        assert validated_ignored == ignored_pairs
+        assert judged.matched_pairs == []
+        assert judged.ignored_matched_pairs == [(ignored, generated)]
 
     def test_expected_takes_precedence_when_both_confirmed(self, tmp_path):
-        # The SAME generated instance is structurally paired to both an expected and an ignored
-        # comment. Even when the judge confirms both, expected wins so the finding is credited as a
-        # match and NOT also neutralized as ignored (which would drop it from the scored set twice).
+        # The SAME generated comment is paired to both an expected and an ignored comment. Even when the
+        # judge confirms both, expected wins: credited as a match and NOT also neutralized as ignored.
         generated = ReviewComment(file="src/app.al", line_start=10, body="the finding", severity=Severity.HIGH)
         expected = ReviewComment(file="src/app.al", line_start=10, body="real issue", severity=Severity.HIGH)
         ignored = ReviewComment(file="src/app.al", line_start=10, body="also acceptable", severity=Severity.LOW)
-        expected_pairs = [(expected, generated)]
-        ignored_pairs = [(ignored, generated)]
 
-        with patch("bcbench.evaluate.codereview_judge.judge_verdicts", return_value=[True, True]):
-            validated_expected, validated_ignored = judge_expected_and_ignored(expected_pairs, ignored_pairs, work_dir=tmp_path)
+        with patch("bcbench.evaluate.codereview_judge.judge_decisions", return_value=[True, True]):
+            judged = judge_review([expected], [ignored], [generated], work_dir=tmp_path)
 
-        assert validated_expected == expected_pairs
-        assert validated_ignored == []
+        assert judged.matched_pairs == [(expected, generated)]
+        assert judged.ignored_matched_pairs == []
+        assert [c.outcome for c in judged.trace.candidates] == [CandidateOutcome.ASSIGNED, CandidateOutcome.CONFIRMED_UNASSIGNED]
 
     def test_rejected_expected_can_still_be_neutralized_as_ignored(self, tmp_path):
-        # A generated finding structurally paired to an expected comment that the judge REJECTS can
-        # still be neutralized as ignored (ignored is matched against all generated, not just the
-        # leftovers), instead of being counted as a false positive.
+        # Ignored is matched against all generated comments, not just the leftovers, so a finding whose
+        # expected pairing the judge REJECTS is neutralized rather than counted as a false positive.
         generated = ReviewComment(file="src/app.al", line_start=10, body="the finding", severity=Severity.LOW)
         expected = ReviewComment(file="src/app.al", line_start=10, body="different real issue", severity=Severity.HIGH)
         ignored = ReviewComment(file="src/app.al", line_start=10, body="acceptable note", severity=Severity.LOW)
-        expected_pairs = [(expected, generated)]
-        ignored_pairs = [(ignored, generated)]
 
-        with patch("bcbench.evaluate.codereview_judge.judge_verdicts", return_value=[False, True]):
-            validated_expected, validated_ignored = judge_expected_and_ignored(expected_pairs, ignored_pairs, work_dir=tmp_path)
+        with patch("bcbench.evaluate.codereview_judge.judge_decisions", return_value=[False, True]):
+            judged = judge_review([expected], [ignored], [generated], work_dir=tmp_path)
 
-        assert validated_expected == []
-        assert validated_ignored == ignored_pairs
+        assert judged.matched_pairs == []
+        assert judged.ignored_matched_pairs == [(ignored, generated)]
+        assert judged.trace.generated == [GeneratedCommentMatch(outcome=GeneratedOutcome.MATCHED_IGNORED, gold_index=0)]
 
     def test_confirmed_edges_are_assigned_jointly_without_reusing_comments(self, tmp_path):
-        expected, generated = self._pair(10, "expected")
-        ignored, alternative = self._pair(100, "ignored")
-        expected_pairs = [(expected, generated), (expected, alternative)]
-        ignored_pairs = [(ignored, generated), (ignored, alternative)]
+        expected, generated = self._comments(10, "expected")
+        ignored, alternative = self._comments(100, "ignored")
 
-        with patch("bcbench.evaluate.codereview_judge.judge_verdicts", return_value=[True, True, True, False]) as judge:
-            matched, neutral = judge_expected_and_ignored(expected_pairs, ignored_pairs, work_dir=tmp_path)
+        with patch("bcbench.evaluate.codereview_judge.judge_decisions", return_value=[True, True, True, False]):
+            judged = judge_review([expected], [ignored], [generated, alternative], work_dir=tmp_path)
 
-        judge.assert_called_once_with(expected_pairs + ignored_pairs, tmp_path, model=_config.judge.code_review_model)
-        assert matched == [(expected, alternative)]
-        assert neutral == [(ignored, generated)]
+        assert judged.matched_pairs == [(expected, alternative)]
+        assert judged.ignored_matched_pairs == [(ignored, generated)]
+        assert [(c.gold_kind, c.gold_index, c.generated_index, c.decision, c.line_distance, c.outcome) for c in judged.trace.candidates] == [
+            (GoldKind.EXPECTED, 0, 0, JudgeDecision.MATCH, 0, CandidateOutcome.CONFIRMED_UNASSIGNED),
+            (GoldKind.EXPECTED, 0, 1, JudgeDecision.MATCH, 90, CandidateOutcome.ASSIGNED),
+            (GoldKind.IGNORED, 0, 0, JudgeDecision.MATCH, 90, CandidateOutcome.ASSIGNED),
+            (GoldKind.IGNORED, 0, 1, JudgeDecision.NO_MATCH, 0, CandidateOutcome.REJECTED),
+        ]
+        assert judged.trace.generated == [
+            GeneratedCommentMatch(outcome=GeneratedOutcome.MATCHED_IGNORED, gold_index=0),
+            GeneratedCommentMatch(outcome=GeneratedOutcome.MATCHED_EXPECTED, gold_index=0),
+        ]
 
     def test_value_equal_comments_keep_independent_pair_verdicts(self, tmp_path):
         comment = ReviewComment(file="a.al", line_start=1, body="same")
         expected = [comment.model_copy(), comment.model_copy()]
         generated = [comment.model_copy(), comment.model_copy()]
-        pairs = candidate_comment_pairs(expected, generated)
 
-        with patch("bcbench.evaluate.codereview_judge.judge_verdicts", return_value=[False, True, True, False]):
-            matched, neutral = judge_expected_and_ignored(pairs, [], work_dir=tmp_path)
+        with patch("bcbench.evaluate.codereview_judge.judge_decisions", return_value=[False, True, True, False]):
+            judged = judge_review(expected, [], generated, work_dir=tmp_path)
 
-        assert len(matched) == 2
-        assert matched[0][0] is expected[0]
-        assert matched[0][1] is generated[1]
-        assert matched[1][0] is expected[1]
-        assert matched[1][1] is generated[0]
-        assert neutral == []
+        assert len(judged.matched_pairs) == 2
+        assert judged.matched_pairs[0][0] is expected[0]
+        assert judged.matched_pairs[0][1] is generated[1]
+        assert judged.matched_pairs[1][0] is expected[1]
+        assert judged.matched_pairs[1][1] is generated[0]
+        assert judged.ignored_matched_pairs == []
+        assert judged.trace.generated == [
+            GeneratedCommentMatch(outcome=GeneratedOutcome.MATCHED_EXPECTED, gold_index=1),
+            GeneratedCommentMatch(outcome=GeneratedOutcome.MATCHED_EXPECTED, gold_index=0),
+        ]
 
     @pytest.mark.parametrize("verdicts", [[True], [True, False, True]])
     def test_verdict_count_mismatch_cannot_silently_change_candidate_mapping(self, tmp_path, verdicts):
-        pairs = [self._pair(10, "first"), self._pair(20, "second")]
+        (first, gen_first), second = self._comments(10, "first"), self._comments(20, "second")[0]
 
         with (
-            patch("bcbench.evaluate.codereview_judge.judge_verdicts", return_value=verdicts),
-            pytest.raises(ValueError, match="zip"),
+            patch("bcbench.evaluate.codereview_judge.judge_decisions", return_value=verdicts),
+            pytest.raises(ValueError, match="judge verdicts"),
         ):
-            judge_expected_and_ignored(pairs, [], work_dir=tmp_path)
+            judge_review([first, second], [], [gen_first], work_dir=tmp_path)
+
+
+class TestMatchTrace:
+    def test_missing_verdict_is_recorded_but_scored_like_rejection(self):
+        expected = [ReviewComment(file="a.al", line_start=1, body="issue")]
+        generated = [ReviewComment(file="a.al", line_start=1, body="finding")]
+
+        missing = assign_judged_candidates(expected, [], generated, [None])
+        rejected = assign_judged_candidates(expected, [], generated, [False])
+
+        assert (missing.matched_pairs, missing.ignored_matched_pairs) == (rejected.matched_pairs, rejected.ignored_matched_pairs) == ([], [])
+        assert missing.trace.candidates[0].decision is JudgeDecision.MISSING
+        assert missing.trace.candidates[0].outcome is CandidateOutcome.MISSING_VERDICT
+        assert missing.trace.generated == [GeneratedCommentMatch(outcome=GeneratedOutcome.MISSING_VERDICT)]
+        assert missing.trace.missing_verdict_count == 1
+        assert rejected.trace.generated == [GeneratedCommentMatch(outcome=GeneratedOutcome.REJECTED)]
+        assert rejected.trace.missing_verdict_count == 0
+
+    def test_unmatched_comment_without_same_file_candidate(self):
+        expected = [ReviewComment(file="a.al", line_start=1, body="issue")]
+        generated = [ReviewComment(file="a.al", line_start=1, body="issue"), ReviewComment(file="b.al", line_start=1, body="elsewhere")]
+
+        judged = assign_judged_candidates(expected, [], generated, [True])
+
+        assert [c.generated_index for c in judged.trace.candidates] == [0]
+        assert judged.trace.generated[1] == GeneratedCommentMatch(outcome=GeneratedOutcome.NO_CANDIDATE)
+
+    def test_duplicate_findings_compete_for_one_gold_comment(self):
+        expected = [ReviewComment(file="a.al", line_start=10, body="issue")]
+        generated = [ReviewComment(file="a.al", line_start=30, body="issue again"), ReviewComment(file="a.al", line_start=11, body="issue")]
+
+        judged = assign_judged_candidates(expected, [], generated, [True, True])
+
+        assert judged.matched_pairs == [(expected[0], generated[1])]
+        assert [c.outcome for c in judged.trace.candidates] == [CandidateOutcome.CONFIRMED_UNASSIGNED, CandidateOutcome.ASSIGNED]
+        assert judged.trace.generated == [
+            GeneratedCommentMatch(outcome=GeneratedOutcome.CONFIRMED_UNASSIGNED),
+            GeneratedCommentMatch(outcome=GeneratedOutcome.MATCHED_EXPECTED, gold_index=0),
+        ]
+
+    @pytest.mark.parametrize("earlier", [False, None])
+    @pytest.mark.parametrize("repeated", ["expected", "generated"])
+    def test_repeated_comment_object_keeps_trace_consistent_with_scores(self, earlier, repeated):
+        gold = ReviewComment(file="a.al", line_start=1, body="issue")
+        generated = ReviewComment(file="a.al", line_start=1, body="finding")
+        expected, review = ([gold, gold], [generated]) if repeated == "expected" else ([gold], [generated, generated])
+
+        judged = assign_judged_candidates(expected, [], review, [earlier, True])
+
+        assert judged.matched_pairs == [(gold, generated)]
+        assert [c.outcome for c in judged.trace.candidates] == [CandidateOutcome.REJECTED if earlier is False else CandidateOutcome.MISSING_VERDICT, CandidateOutcome.ASSIGNED]
+        matched = [m for m in judged.trace.generated if m.outcome is GeneratedOutcome.MATCHED_EXPECTED]
+        assert len(matched) == len(judged.matched_pairs)
+        assert matched[0].gold_index == (1 if repeated == "expected" else 0)
+
+    def test_repeated_comment_object_confirmed_twice_is_assigned_once(self):
+        gold = ReviewComment(file="a.al", line_start=1, body="issue")
+        generated = ReviewComment(file="a.al", line_start=1, body="finding")
+
+        judged = assign_judged_candidates([gold, gold], [], [generated], [True, True])
+
+        assert [c.outcome for c in judged.trace.candidates] == [CandidateOutcome.ASSIGNED, CandidateOutcome.CONFIRMED_UNASSIGNED]
+        assert judged.trace.generated == [GeneratedCommentMatch(outcome=GeneratedOutcome.MATCHED_EXPECTED, gold_index=0)]
+
+    def test_trace_holds_no_comment_text(self):
+        expected = [ReviewComment(file="a.al", line_start=1, body="gold-only wording")]
+        generated = [ReviewComment(file="a.al", line_start=2, body="agent wording")]
+
+        trace_json = assign_judged_candidates(expected, [], generated, [True]).trace.model_dump_json()
+
+        assert "gold-only wording" not in trace_json
+        assert "agent wording" not in trace_json
+        assert "a.al" not in trace_json
+
+
+class TestReplay:
+    @staticmethod
+    def _evaluate(tmp_path, verdicts: dict[tuple[str, str], bool | None]) -> tuple[CodeReviewResult, Path]:
+        expected = [ReviewComment(file="a.al", line_start=1, body="first", severity=Severity.HIGH), ReviewComment(file="a.al", line_start=20, body="second")]
+        ignored = [ReviewComment(file="a.al", line_start=1, body="optional")]
+        generated = [
+            ReviewComment(file="a.al", line_start=2, body="first", severity=Severity.MEDIUM),
+            ReviewComment(file="a.al", line_start=20, body="second"),
+            ReviewComment(file="a.al", line_start=40, body="optional"),
+            ReviewComment(file="b.al", line_start=1, body="elsewhere"),
+        ]
+        entry = create_codereview_entry(expected_comments=expected, ignored_comments=ignored)
+        context = create_evaluation_context(tmp_path, entry=entry, category=EvaluationCategory.CODE_REVIEW)
+        context.repo_path.mkdir()
+        (context.repo_path / "review.json").write_text(json.dumps([c.model_dump(mode="json") for c in generated]), encoding="utf-8")
+
+        with patch("bcbench.evaluate.codereview_judge.judge_decisions", side_effect=lambda pairs, *_args, **_kwargs: [verdicts.get((e.body, g.body), False) for e, g in pairs]):
+            CodeReviewPipeline().evaluate(context, AgentResult())
+
+        result = BaseEvaluationResult.from_json(json.loads(next(context.result_dir.glob("*.jsonl")).read_text(encoding="utf-8")))
+        assert isinstance(result, CodeReviewResult)
+        return result, context.repo_path
+
+    def test_saved_result_replays_identically_without_judge(self, tmp_path):
+        result, repo_path = self._evaluate(tmp_path, {("first", "first"): True, ("second", "second"): None, ("optional", "optional"): True})
+
+        assert result.match_trace is not None
+        assert result.match_trace.missing_verdict_count == 1
+        assert [m.outcome for m in result.match_trace.generated] == [
+            GeneratedOutcome.MATCHED_EXPECTED,
+            GeneratedOutcome.MISSING_VERDICT,
+            GeneratedOutcome.MATCHED_IGNORED,
+            GeneratedOutcome.NO_CANDIDATE,
+        ]
+        assert (result.matched_comment_count, result.ignored_matched_comment_count, result.missed_comment_count, result.incorrect_comment_count) == (1, 1, 1, 2)
+        with patch("bcbench.evaluate.codereview_judge.invoke_copilot", side_effect=AssertionError("replay must not call the judge")):
+            assert result.replay() == result
+        # The trace is recorded only in the saved result, never in the reviewer's workspace.
+        assert [p.name for p in repo_path.iterdir()] == ["review.json"]
+
+    def test_replay_rejects_trace_that_does_not_fit_comments(self, tmp_path):
+        result, _ = self._evaluate(tmp_path, {("first", "first"): True})
+
+        with pytest.raises(ValueError, match="judge verdicts"):
+            result.model_copy(update={"generated_comments": result.generated_comments[:1]}).replay()
+
+    def test_legacy_result_without_trace_loads_and_cannot_replay(self, tmp_path):
+        result, _ = self._evaluate(tmp_path, {("first", "first"): True})
+        legacy_payload = result.model_dump(mode="json")
+        del legacy_payload["match_trace"]
+
+        legacy = BaseEvaluationResult.from_json(legacy_payload)
+
+        assert isinstance(legacy, CodeReviewResult)
+        assert legacy.match_trace is None
+        assert legacy.category_metrics == result.category_metrics
+        with pytest.raises(ValueError, match="no match trace"):
+            legacy.replay()
+
+    @staticmethod
+    def _live(expected: list[ReviewComment], generated: list[ReviewComment], verdicts: list[bool | None]) -> CodeReviewResult:
+        judged = assign_judged_candidates(expected, [], generated, verdicts)
+        result = create_codereview_result(output=json.dumps([c.model_dump(mode="json") for c in generated]), expected_comments=list(expected))
+        scored = CodeReviewResult._scored_fields(expected, generated, judged.matched_pairs, judged.ignored_matched_pairs)
+        return result.model_copy(update={"expected_comments": expected, "generated_comments": generated, "match_trace": judged.trace, **scored})
+
+    @pytest.mark.parametrize("shared", ["expected", "generated"])
+    def test_repeated_object_replays_like_live_scoring_after_save_and_load(self, shared):
+        gold, other_gold = ReviewComment(file="a.al", line_start=1, body="issue"), ReviewComment(file="a.al", line_start=5, body="other issue")
+        first, second = ReviewComment(file="a.al", line_start=1, body="finding"), ReviewComment(file="a.al", line_start=2, body="finding again")
+        expected, generated = ([gold, gold], [first, second]) if shared == "expected" else ([gold, other_gold], [first, first])
+        live = self._live(expected, generated, [True] * 4)
+
+        loaded = BaseEvaluationResult.from_json(json.loads(live.model_dump_json()))
+
+        assert isinstance(loaded, CodeReviewResult)
+        assert live.matched_comment_count == 1
+        assert loaded.expected_comments[0] is not loaded.expected_comments[1]
+        assert loaded.replay() == loaded
+        assert loaded.replay().matched_comment_count == 1
+
+    def test_value_equal_distinct_comments_record_no_aliases(self):
+        gold = ReviewComment(file="a.al", line_start=1, body="issue")
+        generated = [ReviewComment(file="a.al", line_start=1, body="finding"), ReviewComment(file="a.al", line_start=2, body="finding again")]
+        live = self._live([gold, gold.model_copy()], generated, [True] * 4)
+
+        loaded = BaseEvaluationResult.from_json(json.loads(live.model_dump_json()))
+
+        assert isinstance(loaded, CodeReviewResult)
+        assert live.match_trace is not None
+        assert live.match_trace.aliases == []
+        assert (live.matched_comment_count, loaded.replay()) == (2, loaded)
+
+    def test_alias_that_does_not_fit_the_comments_is_rejected(self):
+        gold = ReviewComment(file="a.al", line_start=1, body="issue")
+        live = self._live([gold, gold], [ReviewComment(file="a.al", line_start=1, body="finding")], [True, True])
+        edited = live.model_copy(update={"expected_comments": [gold, gold.model_copy(update={"body": "a different issue"})]})
+
+        with pytest.raises(ValueError, match="alias"):
+            edited.replay()
+
+    def test_trace_saved_without_aliases_still_loads(self, tmp_path):
+        result, _ = self._evaluate(tmp_path, {("first", "first"): True})
+        payload = result.model_dump(mode="json")
+        del payload["match_trace"]["aliases"]
+
+        loaded = BaseEvaluationResult.from_json(payload)
+
+        assert isinstance(loaded, CodeReviewResult)
+        assert result.match_trace is not None
+        assert result.match_trace.aliases == []
+        assert loaded == result
+        assert loaded.replay() == loaded
 
 
 class TestScoreCounts:
