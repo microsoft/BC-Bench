@@ -6,8 +6,8 @@ from bcbench_core.agent.experiment import ExperimentConfiguration
 from bcbench_core.agent.harness import AgentResult
 from bcbench_core.agent.metrics import AgentMetrics
 
+from bcbench.categories.code_review import CodeReviewEntry
 from bcbench.dataset import ExtRequestImplementEntry
-from bcbench.dataset.codereview import CodeReviewEntry
 from bcbench.dataset.dataset_entry import BugFixEntry, _BugFixTestGenBase
 from bcbench.results import BaseEvaluationResult, JudgeBasedEvaluationResult
 from bcbench.results.bceval_export import write_bceval_results

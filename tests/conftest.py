@@ -19,9 +19,10 @@ from bcbench_core.agent.metrics import AgentMetrics
 from bcbench_core.container import ContainerConfig
 from bcbench_core.dataset import TestEntry
 
+from bcbench.categories.code_review import CodeReviewEntry, CodeReviewEntryMetadata
 from bcbench.categories.ext_request_advisor import ExtRequestAdvisorEntry
 from bcbench.dataset import BaseDatasetEntry, BugFixEntry, DataQueryEntry, ExtRequestImplementEntry, ExtRequestTriageEntry, ManagedLabel
-from bcbench.dataset.codereview import CodeReviewEntry, CodeReviewEntryMetadata, ReviewComment, Severity
+from bcbench.dataset.codereview import ReviewComment, Severity
 from bcbench.dataset.dataset_entry import _BugFixTestGenBase
 from bcbench.evaluate.review_parsing import parse_review_output
 from bcbench.results.bugfix import BugFixResult

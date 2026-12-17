@@ -3,24 +3,26 @@ import subprocess
 from inspect import Parameter, signature
 from itertools import product
 from pathlib import Path
-from unittest.mock import patch
+from typing import override
+from unittest.mock import MagicMock, patch
 
 import pytest
-from bcbench_core.agent.harness import AgentResult
-from bcbench_core.exceptions import AgentError
+from bcbench_core.agent.harness import AgentRequest, AgentResult
+from bcbench_core.evaluation import evaluate_task
+from bcbench_core.exceptions import AgentError, AgentTimeoutError
 
+from bcbench.categories.code_review import DEFINITION, REVIEW_OUTPUT_FILE, CodeReviewCategory, CodeReviewEntry
 from bcbench.config import get_config
-from bcbench.dataset import CodeReviewEntry
 from bcbench.dataset.codereview import ReviewComment, Severity
-from bcbench.evaluate.codereview import CodeReviewPipeline
 from bcbench.evaluate.codereview_judge import LLMJudgeError, _parse_judge_results, judge_expected_and_ignored, judge_verdicts
 from bcbench.evaluate.review_parsing import parse_review_output
 from bcbench.results.base import BaseEvaluationResult
 from bcbench.results.codereview import CodeReviewResult, CodeReviewResultSummary, _score_counts, assign_comment_matches, candidate_comment_pairs
-from bcbench.types import AgentConfig, EvaluationCategory
-from tests.conftest import create_codereview_entry, create_codereview_result, create_evaluation_context
+from bcbench.types import EvaluationCategory
+from tests.conftest import StubHarness, create_codereview_entry, create_codereview_result, create_evaluation_context
 
 _config = get_config()
+CATEGORY_IMPL = CodeReviewCategory()
 
 
 class TestSeverity:
@@ -915,35 +917,32 @@ class TestCodeReviewLeaderboardAggregate:
         assert isinstance(restored.aggregate[0], CodeReviewLeaderboardAggregate)
 
 
-class TestCodeReviewPipeline:
-    def test_pipeline_instantiates(self):
-        pipeline = EvaluationCategory.CODE_REVIEW.pipeline(AgentConfig())
-        assert pipeline is not None
-
-    def test_entry_class_is_codereview(self):
+class TestCodeReviewCategory:
+    def test_is_evaluated_through_its_definition(self):
+        assert EvaluationCategory.CODE_REVIEW.definition is DEFINITION
         assert EvaluationCategory.CODE_REVIEW.entry_class == CodeReviewEntry
 
     def test_context_does_not_require_container(self, tmp_path):
         entry = create_codereview_entry()
         context = create_evaluation_context(tmp_path, entry=entry, category=EvaluationCategory.CODE_REVIEW)
-        # Container is passed but pipeline doesn't use it — this is fine
+        # Container is passed but the category doesn't use it — this is fine
         assert context.category == EvaluationCategory.CODE_REVIEW
 
-    def test_setup_workspace_applies_entry_patch(self, tmp_path):
+    def test_prepare_workspace_applies_entry_patch(self, tmp_path):
         entry = create_codereview_entry(patch="diff --git a/a.al b/a.al\n+new line\n")
-        pipeline = CodeReviewPipeline()
+        context = create_evaluation_context(tmp_path, entry=entry, category=EvaluationCategory.CODE_REVIEW)
 
         with (
-            patch("bcbench.evaluate.codereview.fetch_commit_if_missing"),
-            patch("bcbench.evaluate.codereview.setup_repo_prebuild") as mock_setup,
-            patch("bcbench.evaluate.codereview.apply_patch") as mock_apply,
+            patch("bcbench.categories.code_review.fetch_commit_if_missing"),
+            patch("bcbench.categories.code_review.setup_repo_prebuild") as mock_setup,
+            patch("bcbench.categories.code_review.apply_patch") as mock_apply,
         ):
-            pipeline.setup_workspace(entry, Path(tmp_path))
+            CATEGORY_IMPL.prepare_workspace(context)
 
         mock_setup.assert_called_once()
         mock_apply.assert_called_once()
 
-    def test_setup_workspace_marks_new_files_as_intent_to_add(self, tmp_path):
+    def test_prepare_workspace_marks_new_files_as_intent_to_add(self, tmp_path):
         entry = create_codereview_entry(
             patch=(
                 "diff --git a/src/NewObject.Codeunit.al b/src/NewObject.Codeunit.al\n"
@@ -956,42 +955,43 @@ class TestCodeReviewPipeline:
                 "+}\n"
             )
         )
-        pipeline = CodeReviewPipeline()
-        subprocess.run(["git", "init"], cwd=tmp_path, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
+        context = create_evaluation_context(tmp_path, entry=entry, category=EvaluationCategory.CODE_REVIEW)
+        repo_path = context.repo_path
+        repo_path.mkdir()
+        subprocess.run(["git", "init"], cwd=repo_path, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
         subprocess.run(
             ["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "--allow-empty", "-m", "init"],
-            cwd=tmp_path,
+            cwd=repo_path,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
             check=True,
         )
 
         with (
-            patch("bcbench.evaluate.codereview.fetch_commit_if_missing"),
-            patch("bcbench.evaluate.codereview.setup_repo_prebuild") as mock_setup,
+            patch("bcbench.categories.code_review.fetch_commit_if_missing"),
+            patch("bcbench.categories.code_review.setup_repo_prebuild") as mock_setup,
         ):
-            pipeline.setup_workspace(entry, Path(tmp_path))
+            CATEGORY_IMPL.prepare_workspace(context)
 
         mock_setup.assert_called_once()
-        new_file = Path(tmp_path) / "src" / "NewObject.Codeunit.al"
+        new_file = repo_path / "src" / "NewObject.Codeunit.al"
         assert new_file.exists()
         assert "codeunit 50100 NewObject" in new_file.read_text(encoding="utf-8")
         diff = subprocess.run(
             ["git", "diff", "HEAD"],
-            cwd=tmp_path,
+            cwd=repo_path,
             capture_output=True,
             text=True,
             check=True,
         ).stdout
         assert "src/NewObject.Codeunit.al" in diff
 
-    def test_evaluate_raises_when_no_review_generated(self, tmp_path):
+    def test_grade_raises_when_no_review_generated(self, tmp_path):
         entry = create_codereview_entry()
         context = create_evaluation_context(tmp_path, entry=entry, category=EvaluationCategory.CODE_REVIEW)
-        pipeline = CodeReviewPipeline()
 
         with pytest.raises(RuntimeError, match="No review generated"):
-            pipeline.evaluate(context, AgentResult())
+            CATEGORY_IMPL.grade(context, AgentResult())
 
     @pytest.mark.parametrize(
         ("expected_line", "line_end", "wrong_line", "correct_line", "issue", "unrelated"),
@@ -1012,14 +1012,11 @@ class TestCodeReviewPipeline:
         entry = create_codereview_entry(expected_comments=[expected])
         context = create_evaluation_context(tmp_path, entry=entry, category=EvaluationCategory.CODE_REVIEW)
         context.repo_path.mkdir()
-        (context.repo_path / "review.json").write_text(json.dumps([c.model_dump(mode="json") for c in generated]), encoding="utf-8")
-        pipeline = CodeReviewPipeline()
+        (context.repo_path / REVIEW_OUTPUT_FILE).write_text(json.dumps([c.model_dump(mode="json") for c in generated]), encoding="utf-8")
 
         with patch("bcbench.evaluate.codereview_judge.judge_verdicts", side_effect=lambda pairs, *_args, **_kwargs: [e.body == g.body for e, g in pairs]) as judge:
-            pipeline.evaluate(context, AgentResult())
+            result = CATEGORY_IMPL.grade(context, AgentResult())
 
-        result = BaseEvaluationResult.from_json(json.loads(next(context.result_dir.glob("*.jsonl")).read_text(encoding="utf-8")))
-        assert isinstance(result, CodeReviewResult)
         assert (result.matched_comment_count, result.missed_comment_count, result.incorrect_comment_count) == (1, 0, 1)
         assert result.recall == 1.0
         assert result.precision == 0.5
@@ -1045,20 +1042,15 @@ class TestCodeReviewPipeline:
         entry = create_codereview_entry(expected_comments=expected, ignored_comments=ignored)
         context = create_evaluation_context(tmp_path, entry=entry, category=EvaluationCategory.CODE_REVIEW)
         context.repo_path.mkdir()
-        (context.repo_path / "review.json").write_text(json.dumps([c.model_dump(mode="json") for c in generated]), encoding="utf-8")
-        pipeline = CodeReviewPipeline()
+        (context.repo_path / REVIEW_OUTPUT_FILE).write_text(json.dumps([c.model_dump(mode="json") for c in generated]), encoding="utf-8")
 
-        with (
-            patch("bcbench.evaluate.codereview_judge.judge_verdicts", side_effect=lambda pairs, *_args, **_kwargs: [e.body == g.body for e, g in pairs]) as judge,
-            patch.object(pipeline, "save_result") as save,
-        ):
-            pipeline.evaluate(context, AgentResult())
+        with patch("bcbench.evaluate.codereview_judge.judge_verdicts", side_effect=lambda pairs, *_args, **_kwargs: [e.body == g.body for e, g in pairs]) as judge:
+            result = CATEGORY_IMPL.grade(context, AgentResult())
 
         judge.assert_called_once()
         pairs = judge.call_args.args[0]
         assert len(pairs) == 10
         assert all(e.file == g.file for e, g in pairs)
-        result = save.call_args.args[1]
         assert (result.matched_comment_count, result.ignored_matched_comment_count, result.missed_comment_count, result.incorrect_comment_count) == (3, 1, 1, 0)
         assert result.precision == 1.0
         assert result.recall == 0.75
@@ -1077,17 +1069,12 @@ class TestCodeReviewPipeline:
         entry = create_codereview_entry(expected_comments=[comment.model_copy() for _ in range(expected_count)], ignored_comments=[comment.model_copy() for _ in range(ignored_count)])
         context = create_evaluation_context(tmp_path, entry=entry, category=EvaluationCategory.CODE_REVIEW)
         context.repo_path.mkdir()
-        (context.repo_path / "review.json").write_text(json.dumps([comment.model_dump(mode="json")] * generated_count), encoding="utf-8")
-        pipeline = CodeReviewPipeline()
+        (context.repo_path / REVIEW_OUTPUT_FILE).write_text(json.dumps([comment.model_dump(mode="json")] * generated_count), encoding="utf-8")
 
-        with (
-            patch("bcbench.evaluate.codereview_judge.invoke_copilot", return_value=(None, '[{"pair":1,"match":true}]')) as invoke,
-            patch.object(pipeline, "save_result") as save,
-        ):
-            pipeline.evaluate(context, AgentResult())
+        with patch("bcbench.evaluate.codereview_judge.invoke_copilot", return_value=(None, '[{"pair":1,"match":true}]')) as invoke:
+            result = CATEGORY_IMPL.grade(context, AgentResult())
 
         assert invoke.call_count == int(bool((expected_count + ignored_count) * generated_count))
-        result = save.call_args.args[1]
         assert (result.matched_comment_count, result.ignored_matched_comment_count, result.missed_comment_count, result.incorrect_comment_count) == counts
         assert result.precision == precision
         assert result.recall == recall
@@ -1097,39 +1084,63 @@ class TestCodeReviewPipeline:
         entry = create_codereview_entry()
         context = create_evaluation_context(tmp_path, entry=entry, category=EvaluationCategory.CODE_REVIEW)
         context.repo_path.mkdir()
-        (context.repo_path / "review.json").write_text(json.dumps([entry.expected_comments[0].model_dump(mode="json")]), encoding="utf-8")
-        pipeline = CodeReviewPipeline()
+        (context.repo_path / REVIEW_OUTPUT_FILE).write_text(json.dumps([entry.expected_comments[0].model_dump(mode="json")]), encoding="utf-8")
 
-        with (
-            patch("bcbench.evaluate.codereview_judge.invoke_copilot", return_value=(None, judge_output)) as invoke,
-            patch.object(pipeline, "save_result") as save,
-        ):
+        with patch("bcbench.evaluate.codereview_judge.invoke_copilot", return_value=(None, judge_output)) as invoke:
             if judge_output == "not json":
                 with pytest.raises(LLMJudgeError):
-                    pipeline.evaluate(context, AgentResult())
-                save.assert_not_called()
+                    CATEGORY_IMPL.grade(context, AgentResult())
             else:
-                pipeline.evaluate(context, AgentResult())
-                result = save.call_args.args[1]
+                result = CATEGORY_IMPL.grade(context, AgentResult())
                 assert (result.matched_comment_count, result.missed_comment_count, result.incorrect_comment_count) == (0, 2, 1)
         invoke.assert_called_once()
 
-    def test_judge_subprocess_failure_propagates_without_saving_score(self, tmp_path):
+    def test_judge_subprocess_failure_propagates_without_a_result(self, tmp_path):
         entry = create_codereview_entry()
         context = create_evaluation_context(tmp_path, entry=entry, category=EvaluationCategory.CODE_REVIEW)
         context.repo_path.mkdir()
-        (context.repo_path / "review.json").write_text(json.dumps([entry.expected_comments[0].model_dump(mode="json")]), encoding="utf-8")
-        pipeline = CodeReviewPipeline()
+        (context.repo_path / REVIEW_OUTPUT_FILE).write_text(json.dumps([entry.expected_comments[0].model_dump(mode="json")]), encoding="utf-8")
 
         with (
             patch("bcbench.evaluate.codereview_judge.invoke_copilot", side_effect=AgentError("Judge unavailable")) as invoke,
-            patch.object(pipeline, "save_result") as save,
             pytest.raises(LLMJudgeError, match="Judge unavailable"),
         ):
-            pipeline.evaluate(context, AgentResult())
+            CATEGORY_IMPL.grade(context, AgentResult())
 
         invoke.assert_called_once()
-        save.assert_not_called()
+
+    def test_evaluate_task_grades_the_written_review(self, tmp_path):
+        entry = create_codereview_entry()
+        context = create_evaluation_context(tmp_path, entry=entry, category=EvaluationCategory.CODE_REVIEW)
+        review = json.dumps([entry.expected_comments[0].model_dump(mode="json")])
+
+        class ReviewingHarness(StubHarness[CodeReviewEntry]):
+            @override
+            def run(self, request: AgentRequest[CodeReviewEntry], /) -> AgentResult:
+                (request.work_dir / REVIEW_OUTPUT_FILE).write_text(review, encoding="utf-8")
+                return AgentResult()
+
+        with (
+            patch.object(CATEGORY_IMPL, "prepare", side_effect=lambda ctx: ctx.repo_path.mkdir()),
+            patch("bcbench.evaluate.codereview_judge.invoke_copilot", return_value=(None, '[{"pair":1,"match":true}]')),
+        ):
+            result = evaluate_task(CATEGORY_IMPL, context, ReviewingHarness(), context.agent_request(), on_timeout=DEFINITION.timeout_result)
+
+        assert isinstance(result, CodeReviewResult)
+        assert (result.category, result.output, result.timeout, result.matched_comment_count) == (EvaluationCategory.CODE_REVIEW, review, False, 1)
+        assert result.judge_model == _config.judge.code_review_model
+
+    def test_timeout_is_not_graded(self, tmp_path):
+        context = create_evaluation_context(tmp_path, entry=create_codereview_entry(), category=EvaluationCategory.CODE_REVIEW)
+        harness = MagicMock(spec=StubHarness)
+        harness.run.side_effect = AgentTimeoutError("too slow")
+
+        with patch.object(CATEGORY_IMPL, "prepare"), patch.object(CATEGORY_IMPL, "grade") as grade:
+            result = evaluate_task(CATEGORY_IMPL, context, harness, context.agent_request(), on_timeout=DEFINITION.timeout_result)
+
+        grade.assert_not_called()
+        assert isinstance(result, CodeReviewResult)
+        assert (result.timeout, result.error_message) == (True, "Agent timed out")
 
 
 class TestJudge:

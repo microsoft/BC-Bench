@@ -5,7 +5,8 @@ from typing import Annotated
 
 import typer
 
-from bcbench.collection import ScreeningResult, collect_codereview_entries, collect_gh_entry, screen_gh_candidate
+from bcbench.collection.collect_codereview import collect_codereview_entries
+from bcbench.collection.collect_gh import ScreeningResult, collect_gh_entry, screen_gh_candidate
 from bcbench.config import get_config
 from bcbench.exceptions import CollectionError
 
