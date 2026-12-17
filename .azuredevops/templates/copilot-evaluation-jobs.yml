@@ -184,7 +184,7 @@ jobs:
   templateContext:
     outputs:
     # Each attempt has its own name, so a re-run summarize job can publish again.
-    # A full run's evaluation_summary.json goes to the leaderboard with `bcbench result update`.
+    # The publish_leaderboard job adds a full run's evaluation_summary.json to the leaderboard.
     - output: pipelineArtifact
       displayName: Publish the evaluation summary
       condition: always()
