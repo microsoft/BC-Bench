@@ -9,50 +9,107 @@ How well does a reviewer find expected issues in a Business Central (AL) pull re
 
 ## BCQuality on and off
 
-Each table compares the same model and reviewer on the same tasks, with BCQuality **off** (baseline) and **on**. Macro F1 weights tasks equally. Micro F1 pools comments. AI credits and time are per-review averages where recorded. A dash means unavailable, not zero.
+**Off** is the reviewer's default setup. **On** adds only the pinned BCQuality plugin. AI credits and time are per-review averages where recorded. A dash means unavailable, not zero.
 
 {% assign rows = site.data.code-review.aggregate %}
-{% assign comparisons = rows | where_exp: "row", "row.bcquality_macro_f1_change != nil" %}
+{% assign identity = "r.benchmark_version | append: '|' | append: r.agent_name | append: '|' | append: r.agent_version | append: '|' | append: r.model | append: '|' | append: r.judge_model" %}
+{% assign groups = rows | group_by_exp: "r", identity %}
+{% assign published = site.data.code-review.runs | group_by_exp: "r", identity %}
 {% assign shown = 0 %}
-{% for on in comparisons %}
-{% assign change = on.bcquality_macro_f1_change %}
-{% if on.num_runs < 2 or change.mean == nil or change.ci_low == nil or change.ci_high == nil %}{% continue %}{% endif %}
-{% assign controls = rows | where: "baseline", true | where: "model", on.model | where: "benchmark_version", on.benchmark_version %}
-{% assign controls = controls | where: "agent_name", on.agent_name | where: "agent_version", on.agent_version | where: "judge_model", on.judge_model %}
-{% assign controls = controls | where: "task_set_id", on.task_set_id | where: "num_runs", on.num_runs %}
-{% unless controls.size == 1 %}{% continue %}{% endunless %}
+{% for group in groups %}
+{% assign controls = "" | split: "," %}
+{% assign candidates = "" | split: "," %}
+{% for row in group.items %}
+  {% assign exp = row.experiment %}
+  {% if exp.custom_instructions or exp.skills_enabled or exp.custom_agent or exp.al_lsp_enabled or exp.mcp_servers.size > 0 %}{% continue %}{% endif %}
+  {% assign plugin_count = exp.plugins | size %}
+  {% if exp.is_experiment != true and plugin_count == 0 %}
+    {% assign controls = controls | push: row %}
+  {% elsif plugin_count == 1 %}
+    {% assign plugin = exp.plugins.first | split: "@" %}
+    {% assign pin = "BCQuality@" | append: plugin.last %}
+    {% unless exp.plugins.first == pin and plugin.last.size == 40 %}{% continue %}{% endunless %}
+    {% assign digits = plugin.last | downcase | split: "" | uniq %}
+    {% assign pinned = true %}
+    {% for digit in digits %}
+      {% unless "0123456789abcdef" contains digit %}{% assign pinned = false %}{% break %}{% endunless %}
+    {% endfor %}
+    {% if pinned %}{% assign candidates = candidates | push: row %}{% endif %}
+  {% endif %}
+{% endfor %}
+{% unless controls.size == 1 and candidates.size == 1 %}{% continue %}{% endunless %}
 {% assign off = controls.first %}
+{% assign on = candidates.first %}
+{% unless on.agent_name == "GitHub Copilot" or on.agent_name == "Claude Code" %}{% continue %}{% endunless %}
+{% assign fields = group.name | downcase | split: "|" %}
+{% if fields.size != 5 or fields contains "" or fields contains "unknown" %}{% continue %}{% endif %}
+{% unless off.total == on.total and on.total > 0 and off.num_runs == on.num_runs and on.num_runs > 1 %}{% continue %}{% endunless %}
+{% unless off.valid_review_output_rate == 1 and on.valid_review_output_rate == 1 %}{% continue %}{% endunless %}
+
+{% comment %}Only full runs are published. Check the task IDs too: equal counts alone are not enough.{% endcomment %}
+{% assign batch = published | where: "name", group.name | first %}
+{% assign runs = batch.items %}
+{% assign defaults = runs | where_exp: "run", "run.experiment == off.experiment" %}
+{% assign enabled = runs | where_exp: "run", "run.experiment == on.experiment" %}
+{% unless defaults.size == off.num_runs and enabled.size == on.num_runs %}{% continue %}{% endunless %}
+{% assign selected = defaults | concat: enabled %}
+{% assign ids = selected | map: "github_run_id" | compact | uniq %}
+{% if ids.size != selected.size or ids contains "" %}{% continue %}{% endif %}
+{% assign reference = defaults.first.instance_results %}
+{% assign complete = true %}
+{% for run in selected %}
+  {% if run.review_suite or run.total != on.total or run.instance_results.size != on.total or run.valid_review_output_rate != 1 %}
+    {% assign complete = false %}
+    {% break %}
+  {% endif %}
+  {% for task in run.instance_results %}
+    {% assign id = task.first %}
+    {% if reference[id] == nil or task.last == nil or task.last < 0 or task.last > 1 %}{% assign complete = false %}{% break %}{% endif %}
+  {% endfor %}
+{% endfor %}
+{% unless complete %}{% continue %}{% endunless %}
 {% assign revision = on.experiment.plugins.first | split: "@" | last %}
 {% assign shown = shown | plus: 1 %}
+{% assign setups = controls | concat: candidates %}
+{% assign metrics = "macro_f1:Macro F1,f1:Micro F1,precision:Precision,recall:Recall,valid_review_output_rate:Valid output,average_ai_credits:AI credits,average_duration:Elapsed time" | split: "," %}
 
 ### {{ on.model | escape }} · {{ on.agent_name | escape }} {{ on.agent_version | escape }}
 
-BC-Bench {{ on.benchmark_version | escape }} · {{ on.total }} tasks · {{ on.num_runs }} runs per setup · [BCQuality {{ revision | slice: 0, 8 }}](https://github.com/microsoft/BCQuality/commit/{{ revision }})
-
-Task set {{ on.task_set_id | slice: 0, 10 }} · Judge: {{ on.judge_model | escape }}
+BC-Bench {{ on.benchmark_version | escape }} · {{ on.total }} tasks · {{ on.num_runs }} runs per setup · Judge: {{ on.judge_model | escape }} · [BCQuality {{ revision | slice: 0, 8 | escape }}](https://github.com/microsoft/BCQuality/commit/{{ revision | url_encode }})
 
 | Metric | Off | On |
 |:---|---:|---:|
-| Macro F1 | {% include review-metric.md value=off.macro_f1 %} | {% include review-metric.md value=on.macro_f1 %} |
-| Micro F1 | {% include review-metric.md value=off.f1 %} | {% include review-metric.md value=on.f1 %} |
-| Precision | {% include review-metric.md value=off.precision %} | {% include review-metric.md value=on.precision %} |
-| Recall | {% include review-metric.md value=off.recall %} | {% include review-metric.md value=on.recall %} |
-| Valid output | {% include review-metric.md value=off.valid_review_output_rate %} | {% include review-metric.md value=on.valid_review_output_rate %} |
-| AI credits | {% include review-metric.md value=off.average_ai_credits unit="credits" %} | {% include review-metric.md value=on.average_ai_credits unit="credits" %} |
-| Elapsed time | {% include review-metric.md value=off.average_duration unit="seconds" %} | {% include review-metric.md value=on.average_duration unit="seconds" %} |
-
-**Macro F1 change:** {% if change.mean > 0 %}+{% endif %}{{ change.mean | times: 100.0 | round: 1 }} percentage points (95% confidence interval: {{ change.ci_low | times: 100.0 | round: 1 }} to {{ change.ci_high | times: 100.0 | round: 1 }} points).
+{% for metric in metrics -%}
+{% assign parts = metric | split: ":" -%}
+{% assign key = parts.first -%}
+{% assign low = key | append: "_ci_low" -%}
+{% assign high = key | append: "_ci_high" -%}
+| {{ parts.last }} |{% for row in setups -%}
+  {% if row[key] == nil -%}
+    —
+  {%- elsif key == "average_ai_credits" -%}
+    {{ row[key] | round: 4 }}
+  {%- elsif key == "average_duration" -%}
+    {% if row[key] > 0 %}{{ row[key] | round: 1 }}s{% else %}—{% endif %}
+  {%- else -%}
+    {{ row[key] | times: 100.0 | round: 1 }}%
+    {%- if row[low] and row[high] %} ({{ row[low] | times: 100.0 | round: 1 }}–{{ row[high] | times: 100.0 | round: 1 }}%){% endif -%}
+  {%- endif -%}
+|{% endfor %}
+{% endfor %}
 
 {% endfor %}
 {% if shown == 0 %}
-No published runs currently support a paired comparison.
+No published full runs currently meet the comparison criteria.
 {% endif %}
 
-### Reading the difference
+### What these results tell you
 
-We compare a pinned BCQuality plugin with the default setup, holding the benchmark, reviewer version, model, judge, task IDs and other recorded settings fixed. Both setups need the same number of complete, valid runs (at least two each) and enough variation to estimate an interval.
+Macro F1 weights tasks equally. Micro F1 pools comments. The ranges are **95% confidence intervals for each setup separately**, not a paired test or an interval for the difference. The scores alone do not establish a plugin effect.
 
-For each task, we average F1 across repeats with the plugin and subtract the average without it. We resample those differences to estimate the interval. It reflects **variation across tasks, not run-to-run noise**. An interval spanning zero is consistent with no change.
+The benchmark includes tasks labelled against BCQuality articles. Each comparison covers one model and one revision of the whole plugin. It does not isolate any article's contribution or predict performance on unrelated pull requests, other models or other revisions.
+
+We show only unambiguous on/off configurations with the same benchmark version, model, reviewer version, judge, task IDs and number of complete runs (at least two per setup). Other results remain in the [archive](code-review-history.html).
 
 ## Matching comments
 
@@ -82,7 +139,7 @@ Unavailable AI credits remain `null` in bceval exports; observed zero remains ze
 - **Recall** — of the expected findings, the fraction the agent caught.
 - **F1** — harmonic mean of precision and recall; balances both equally (the β=1 case of Fβ).
 - **Micro vs. macro** — micro pools comments within each run and averages run scores. Precision and recall in the tables are also micro. Macro F1 averages per-task F1 so each task counts equally.
-- **95% CI** — for individual scores in the history, the micro F1 interval resamples runs; the macro F1 interval resamples task scores across runs and can be available even for a single run.
+- **95% CI** — the micro F1 interval resamples runs; the macro F1 interval resamples task scores across runs and can be available even for a single run.
 - **Valid output rate** — fraction of tasks whose output parsed into a structured review.
 - **Fβ (β=0.5)** — precision-leaning F-score; use when false positives are costly (noisy reviews waste reviewer time).
 - **Fβ (β=2)** — recall-leaning F-score; weights catching issues more than avoiding noise.

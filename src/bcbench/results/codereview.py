@@ -12,7 +12,6 @@ from scipy.optimize import linear_sum_assignment
 
 from bcbench.dataset import BaseDatasetEntry, ReviewComment
 from bcbench.results.base import BaseEvaluationResult, JudgeScoredEvaluationResult
-from bcbench.results.review_comparison import task_set_id
 from bcbench.results.summary import JudgeBasedEvaluationResultSummary
 from bcbench.types import EvaluationContext
 
@@ -306,15 +305,6 @@ class CodeReviewResultSummary(JudgeBasedEvaluationResultSummary):
     # Per-task F1 keyed by instance_id, retained so the leaderboard can bootstrap a confidence
     # interval over tasks (meaningful even for a single run) instead of only over runs.
     instance_results: dict[str, float] = Field(default_factory=dict)
-
-    @property
-    def task_set_id(self) -> str | None:
-        return task_set_id(self.instance_results, self.total)
-
-    @override
-    def combination_key(self) -> tuple[str | None, ...]:
-        # Equal-sized subsets need not contain the same reviews.
-        return (*super().combination_key(), self.task_set_id)
 
     def _performance_markdown(self) -> str:
         def metric(value: float | None, digits: int = 1) -> str:
