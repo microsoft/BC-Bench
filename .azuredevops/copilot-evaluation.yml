@@ -1,7 +1,8 @@
 # Evaluates GitHub Copilot CLI on one BC-Bench category: one entry per parallel job, then one job summarizes the run,
 # scores it with bc-eval (uploading full runs to Kusto) and pushes full runs to a leaderboard/<category>/<build ID> branch.
 # Categories that need a BC container run on the Windows pool, the others on the Linux pool.
-# For repeated runs of the same configuration, queue the pipeline several times.
+# Each repetition is its own stage, so a full dataset run stays under Azure Pipelines' jobs per stage,
+# and runs after the previous one, so at most max_parallel entries run at once.
 trigger: none
 pr: none
 
@@ -46,6 +47,11 @@ parameters:
   displayName: Enable the Business Central MCP server
   type: boolean
   default: false
+- name: repetitions
+  displayName: Repetitions (each runs the whole dataset as its own stage, one after another)
+  type: number
+  default: 1
+  values: [1, 2, 3, 4, 5]
 
 variables:
 - template: /.azuredevops/templates/variables.yml@self
@@ -82,19 +88,39 @@ extends:
   template: /.azuredevops/templates/pipeline.yml@self
   parameters:
     stages:
-    - stage: evaluate
-      displayName: Copilot ${{ parameters.model }} on ${{ parameters.category }}${{ iif(parameters.bcquality, ' with BCQuality', '') }}${{ iif(parameters.test_run, ' (test run)', '') }}
-      jobs:
-      - template: /.azuredevops/templates/copilot-evaluation-jobs.yml@self
-        parameters:
-          category: ${{ parameters.category }}
-          model: ${{ parameters.model }}
-          test_run: ${{ parameters.test_run }}
-          bcquality: ${{ iif(parameters.bcquality, parameters.bcquality_revision, '') }}
-          al_mcp: ${{ parameters.al_mcp }}
-          al_lsp: ${{ parameters.al_lsp }}
-          bc_mcp: ${{ parameters.bc_mcp }}
-          max_parallel: 32
-          # Must match EvaluationCategory.requires_container and requires_repo.
-          container: ${{ in(parameters.category, 'bug-fix', 'test-generation', 'data-query') }}
-          skip_repo: ${{ in(parameters.category, 'data-query') }}
+    - ${{ each repetition in split('1,2,3,4,5', ',') }}:
+      - ${{ if le(repetition, parameters.repetitions) }}:
+        - stage: evaluate_r${{ repetition }}
+          displayName: Copilot ${{ parameters.model }} on ${{ parameters.category }}${{ iif(parameters.bcquality, ' with BCQuality', '') }}${{ iif(parameters.test_run, ' (test run)', '') }}${{ iif(eq(parameters.repetitions, 1), '', format(' - repetition {0} of {1}', repetition, parameters.repetitions)) }}
+          # Each stage waits for the previous one, but still runs if it failed; only cancellation stops it.
+          ${{ if ne(repetition, '1') }}:
+            condition: not(canceled())
+          jobs:
+          - template: /.azuredevops/templates/copilot-evaluation-jobs.yml@self
+            parameters:
+              category: ${{ parameters.category }}
+              model: ${{ parameters.model }}
+              test_run: ${{ parameters.test_run }}
+              repetition: ${{ repetition }}
+              repetitions: ${{ parameters.repetitions }}
+              bcquality: ${{ iif(parameters.bcquality, parameters.bcquality_revision, '') }}
+              al_mcp: ${{ parameters.al_mcp }}
+              al_lsp: ${{ parameters.al_lsp }}
+              bc_mcp: ${{ parameters.bc_mcp }}
+              max_parallel: 32
+              container: ${{ in(parameters.category, 'bug-fix', 'test-generation', 'data-query') }}
+              skip_repo: ${{ in(parameters.category, 'data-query') }}
+
+    # Full runs only, after every repetition's summary is published.
+    - ${{ if not(parameters.test_run) }}:
+      - stage: publish
+        displayName: Publish the leaderboard branch
+        dependsOn:
+        - ${{ each repetition in split('1,2,3,4,5', ',') }}:
+          - ${{ if le(repetition, parameters.repetitions) }}:
+            - evaluate_r${{ repetition }}
+        jobs:
+        - template: /.azuredevops/templates/publish-leaderboard-job.yml@self
+          parameters:
+            category: ${{ parameters.category }}
+            model: ${{ parameters.model }}

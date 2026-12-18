@@ -129,7 +129,7 @@ Review the summary in the pipeline log. If anything looks off (unexpected errors
 
 ### 5. Repeated full runs (typically 5)
 
-Agent runs are noisy, so a single number isn't trustworthy. For results you intend to publish or compare, queue the same full run several times (typically 5 in total). Queue them from the same commit, so every run evaluates the same configuration.
+Agent runs are noisy, so a single number isn't trustworthy. For results you intend to publish or compare, queue a full run with **`Repetitions`** set to 5. (typically 5 in total). Queue them from the same commit, so every run evaluates the same configuration.
 
 Each full run uploads its scores and pushes its result to a `leaderboard/<category>/<build ID>` branch. Open a PR from that branch to publish it to the leaderboard.
 
