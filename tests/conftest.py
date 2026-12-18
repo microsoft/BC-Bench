@@ -253,6 +253,7 @@ def create_codereview_result(
         matched_pairs=[(expected_comments[e], generated_comments[g]) for e, g in matched_indices],
         ignored_comments=entry.ignored_comments,
         ignored_matched_pairs=[(entry.ignored_comments[e], generated_comments[g]) for e, g in ignored_matched_indices],
+        judge_verdicts=None,
     )
 
 

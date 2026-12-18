@@ -61,8 +61,8 @@ class CodeReviewPipeline(EvaluationPipeline[CodeReviewEntry]):
                 generated_comments,
                 work_dir=context.repo_path,
             )
-            if judged.trace.missing_verdict_count:
-                logger.warning(f"Judge returned no verdict for {judged.trace.missing_verdict_count} candidate pair(s) of {context.entry.instance_id}; scored as not matched")
+            if missing_verdicts := judged.judge_verdicts.count(None):
+                logger.warning(f"Judge returned no verdict for {missing_verdicts} candidate pair(s) of {context.entry.instance_id}; scored as not matched")
             result = CodeReviewResult.create(
                 context,
                 agent_result,
@@ -72,7 +72,7 @@ class CodeReviewPipeline(EvaluationPipeline[CodeReviewEntry]):
                 matched_pairs=judged.matched_pairs,
                 ignored_comments=context.entry.ignored_comments,
                 ignored_matched_pairs=judged.ignored_matched_pairs,
-                match_trace=judged.trace,
+                judge_verdicts=judged.judge_verdicts,
             )
         logger.info(f"Parsed {len(result.generated_comments)} comments from {REVIEW_OUTPUT_FILE}")
         logger.info(
