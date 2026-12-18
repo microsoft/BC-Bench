@@ -1,0 +1,42 @@
+parameters:
+- name: category
+  type: string
+- name: model
+  type: string
+
+jobs:
+- job: publish_leaderboard
+  displayName: Publish the leaderboard branch
+  steps:
+  - checkout: self
+    persistCredentials: true
+    fetchDepth: 0
+  - template: /.azuredevops/templates/setup-python.yml@self
+  - task: DownloadPipelineArtifact@2
+    displayName: Download evaluation summary
+    inputs:
+      buildType: current
+      itemPattern: summary_r*/evaluation_summary.json
+      # The agent empties its temp directory after every job, so no earlier build's summaries can be picked up.
+      targetPath: $(Agent.TempDirectory)/summary
+
+  - bash: |
+      set -euo pipefail
+      git config user.name "azure-pipelines[bot]"
+      git config user.email "azure-pipelines[bot]@users.noreply.github.com"
+
+      git fetch origin main
+      branch="leaderboard/${{ parameters.category }}/$(Build.BuildId)"
+      git checkout -b "$branch" origin/main
+
+      # One summary per repetition: summary_r<n>_<attempt>, keep the latest attempt.
+      for repetition in $(ls -d "$(Agent.TempDirectory)"/summary/summary_r*_* | sed -E 's/.*summary_r([0-9]+)_[0-9]+$/\1/' | sort -nu); do
+        summary=$(ls -d "$(Agent.TempDirectory)"/summary/summary_r"$repetition"_* | sort -V | tail -1)/evaluation_summary.json
+        uv run bcbench result update "$summary"
+      done
+
+      git add "docs/_data/${{ parameters.category }}.json"
+      git commit -m "Update leaderboard: GitHub Copilot CLI (${{ parameters.model }}) - Build $(Build.BuildId)"
+      git push --set-upstream origin "$branch"
+    displayName: Push the leaderboard branch
+    workingDirectory: $(Build.SourcesDirectory)
