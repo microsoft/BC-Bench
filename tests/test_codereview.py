@@ -260,7 +260,6 @@ class TestCodeReviewResult:
         parameters = signature(CodeReviewResult.create).parameters
         assert parameters["matched_pairs"].default is Parameter.empty
         assert parameters["ignored_matched_pairs"].default is Parameter.empty
-        assert parameters["judge_verdicts"].default is Parameter.empty
 
     def test_create_does_not_infer_same_location_matches(self, tmp_path):
         expected = ReviewComment(file="a.al", line_start=1, body="expected issue")
@@ -278,9 +277,9 @@ class TestCodeReviewResult:
             matched_pairs=[],
             ignored_comments=entry.ignored_comments,
             ignored_matched_pairs=[],
-            judge_verdicts=[True, True],
         )
 
+        assert result.judge_verdicts is None
         assert result.matched_comment_count == result.ignored_matched_comment_count == 0
         assert result.missed_comment_count == result.incorrect_comment_count == 1
 

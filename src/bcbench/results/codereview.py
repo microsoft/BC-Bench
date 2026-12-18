@@ -222,7 +222,7 @@ class CodeReviewResult(JudgeScoredEvaluationResult):
     severity_mae: float = 0.0
 
     # One per candidate_review_pairs pair of this result's own comment lists, in that order; null where the judge
-    # returned no verdict. None for invalid output and for results recorded before verdicts were saved.
+    # returned no verdict. None when unavailable: invalid output, results saved before this field, or created without verdicts.
     judge_verdicts: list[bool | None] | None = None
 
     @classmethod
@@ -237,7 +237,7 @@ class CodeReviewResult(JudgeScoredEvaluationResult):
         matched_pairs: list[tuple[ReviewComment, ReviewComment]],
         ignored_comments: list[ReviewComment],
         ignored_matched_pairs: list[tuple[ReviewComment, ReviewComment]],
-        judge_verdicts: list[bool | None] | None,
+        judge_verdicts: list[bool | None] | None = None,
     ) -> Self:
         scores = _score_counts(
             matched_count=len(matched_pairs),
