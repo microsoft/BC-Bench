@@ -121,6 +121,12 @@ The judge receives `sum((expected_in_file + ignored_in_file) * generated_in_file
 
 `CodeReviewResult.create` requires explicit expected and ignored match lists from the caller. It only computes metrics from those established matches; it never infers matches from comment locations or invokes the judge itself.
 
+Each scored result also saves the judge's answers as **`judge_verdicts`**: one entry per judged pair, `true`, `false` or `null` when the judge returned no verdict. A `null` entry is scored like `false` and logged as a warning, so metrics are unchanged, but it stays distinguishable from a rejection. The verdict list adds no comment text or judge reasoning; the comments themselves are already in the result's comment lists. The verdicts are written to the saved result after the agent has finished, never into the reviewed workspace.
+
+The order is part of the saved format. It is the order of `candidate_review_pairs` over the result's own `expected_comments`, `ignored_comments` and `generated_comments`: every same-file pair for the first expected comment against the generated comments in output order, then for the next expected comment, and so on, followed by the ignored comments in the same way. Everything else can be derived again from the saved result without calling the judge: `assign_judged_candidates(result.expected_comments, result.ignored_comments, result.generated_comments, result.judge_verdicts)` returns the matched and ignored pairs, and rejects a verdict count that does not fit the comments. Use the result's own comment lists, not the current dataset.
+
+When the whole field is `null` or absent, verdicts are unavailable: for invalid output, for results saved before the field existed, and for results created without verdict data. This is not zero matches, and it differs from `[]` (no candidate pairs to judge) and from a `null` entry (no verdict for that one pair). Results saved with the earlier `match_trace` field still load, but that field is ignored rather than converted.
+
 ## Category and runners
 
 `code-review` is the evaluation contract: it owns the dataset, structured `review.json` output, scorer, result schema, and leaderboard schema. A runner is the system under test. The same entries can be evaluated through the generic GitHub Copilot CLI and Claude Code runners, allowing direct cross-system comparisons under one scorer.

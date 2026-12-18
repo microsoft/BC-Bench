@@ -7,10 +7,10 @@ from bcbench_core.git import apply_patch, fetch_commit_if_missing
 
 from bcbench.dataset.codereview import CodeReviewEntry, ReviewComment
 from bcbench.evaluate.base import EvaluationPipeline
-from bcbench.evaluate.codereview_judge import judge_expected_and_ignored
+from bcbench.evaluate.codereview_judge import judge_review
 from bcbench.evaluate.review_parsing import parse_review_output
 from bcbench.operations import setup_repo_prebuild
-from bcbench.results.codereview import CodeReviewResult, candidate_comment_pairs
+from bcbench.results.codereview import CodeReviewResult, JudgedReview
 from bcbench.types import EvaluationContext
 
 logger = logging.getLogger(__name__)
@@ -55,22 +55,24 @@ class CodeReviewPipeline(EvaluationPipeline[CodeReviewEntry]):
             logger.warning(f"Invalid review output for {context.entry.instance_id}")
             result = CodeReviewResult.create_invalid(context, agent_result, output, context.entry.expected_comments)
         else:
-            expected_candidates = candidate_comment_pairs(context.entry.expected_comments, generated_comments)
-            ignored_candidates = candidate_comment_pairs(context.entry.ignored_comments, generated_comments)
-            validated_matches, ignored_matches = judge_expected_and_ignored(
-                expected_candidates,
-                ignored_candidates,
+            judged: JudgedReview = judge_review(
+                context.entry.expected_comments,
+                context.entry.ignored_comments,
+                generated_comments,
                 work_dir=context.repo_path,
             )
+            if missing_verdicts := judged.judge_verdicts.count(None):
+                logger.warning(f"Judge returned no verdict for {missing_verdicts} candidate pair(s) of {context.entry.instance_id}; scored as not matched")
             result = CodeReviewResult.create(
                 context,
                 agent_result,
                 output=output,
                 expected_comments=context.entry.expected_comments,
                 generated_comments=generated_comments,
-                matched_pairs=validated_matches,
+                matched_pairs=judged.matched_pairs,
                 ignored_comments=context.entry.ignored_comments,
-                ignored_matched_pairs=ignored_matches,
+                ignored_matched_pairs=judged.ignored_matched_pairs,
+                judge_verdicts=judged.judge_verdicts,
             )
         logger.info(f"Parsed {len(result.generated_comments)} comments from {REVIEW_OUTPUT_FILE}")
         logger.info(

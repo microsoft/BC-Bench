@@ -83,6 +83,15 @@ def candidate_comment_pairs(
     return [(expected, generated) for expected in expected_comments for generated in generated_comments if _normalize_path(expected.file) == _normalize_path(generated.file)]
 
 
+def candidate_review_pairs(
+    expected_comments: list[ReviewComment],
+    ignored_comments: list[ReviewComment],
+    generated_comments: list[ReviewComment],
+) -> list[tuple[ReviewComment, ReviewComment]]:
+    """The judge's input, and the order of saved ``judge_verdicts``: all expected candidates, then all ignored candidates."""
+    return candidate_comment_pairs(expected_comments, generated_comments) + candidate_comment_pairs(ignored_comments, generated_comments)
+
+
 def assign_comment_matches(
     expected_pairs: list[tuple[ReviewComment, ReviewComment]],
     ignored_pairs: list[tuple[ReviewComment, ReviewComment]],
@@ -117,6 +126,38 @@ def assign_comment_matches(
         [edges[key] for key in selected if key in expected_edges],
         [edges[key] for key in selected if key not in expected_edges],
     )
+
+
+class JudgedReview(NamedTuple):
+    matched_pairs: list[tuple[ReviewComment, ReviewComment]]
+    ignored_matched_pairs: list[tuple[ReviewComment, ReviewComment]]
+    judge_verdicts: list[bool | None]
+
+
+def assign_judged_candidates(
+    expected_comments: list[ReviewComment],
+    ignored_comments: list[ReviewComment],
+    generated_comments: list[ReviewComment],
+    judge_verdicts: Sequence[bool | None],
+) -> JudgedReview:
+    """Assign one-to-one matches from the judge's verdicts on ``candidate_review_pairs``.
+
+    Args:
+        judge_verdicts: One per candidate pair, in order; ``None`` means the judge returned no verdict and is scored like ``False``.
+
+    Raises:
+        ValueError: If the verdict count does not equal the candidate count.
+    """
+    expected_pairs = candidate_comment_pairs(expected_comments, generated_comments)
+    ignored_pairs = candidate_comment_pairs(ignored_comments, generated_comments)
+    if len(judge_verdicts) != len(expected_pairs) + len(ignored_pairs):
+        raise ValueError(f"Got {len(judge_verdicts)} judge verdicts for {len(expected_pairs) + len(ignored_pairs)} candidate pairs")
+
+    split = len(expected_pairs)
+    confirmed_expected = [pair for pair, verdict in zip(expected_pairs, judge_verdicts[:split], strict=True) if verdict is True]
+    confirmed_ignored = [pair for pair, verdict in zip(ignored_pairs, judge_verdicts[split:], strict=True) if verdict is True]
+    matched_pairs, ignored_matched_pairs = assign_comment_matches(confirmed_expected, confirmed_ignored)
+    return JudgedReview(matched_pairs, ignored_matched_pairs, list(judge_verdicts))
 
 
 def _severity_mean_absolute_error(matched_pairs: list[tuple[ReviewComment, ReviewComment]]) -> float:
@@ -180,6 +221,10 @@ class CodeReviewResult(JudgeScoredEvaluationResult):
     f_beta_2: float = Field(default=0.0, ge=0.0, le=1.0)
     severity_mae: float = 0.0
 
+    # One per candidate_review_pairs pair of this result's own comment lists, in that order; null where the judge
+    # returned no verdict. None when unavailable: invalid output, results saved before this field, or created without verdicts.
+    judge_verdicts: list[bool | None] | None = None
+
     @classmethod
     def create[E: BaseDatasetEntry](
         cls,
@@ -192,6 +237,7 @@ class CodeReviewResult(JudgeScoredEvaluationResult):
         matched_pairs: list[tuple[ReviewComment, ReviewComment]],
         ignored_comments: list[ReviewComment],
         ignored_matched_pairs: list[tuple[ReviewComment, ReviewComment]],
+        judge_verdicts: list[bool | None] | None = None,
     ) -> Self:
         scores = _score_counts(
             matched_count=len(matched_pairs),
@@ -207,6 +253,7 @@ class CodeReviewResult(JudgeScoredEvaluationResult):
             generated_comments=generated_comments,
             ignored_comments=ignored_comments,
             valid_review_output=True,
+            judge_verdicts=judge_verdicts,
             matched_comment_count=scores.matched,
             incorrect_comment_count=scores.incorrect,
             missed_comment_count=scores.missed,

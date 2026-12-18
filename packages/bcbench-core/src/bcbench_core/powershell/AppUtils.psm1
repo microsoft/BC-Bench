@@ -45,6 +45,17 @@ function Invoke-AppBuildAndPublish {
     )
 
     try {
+        [string] $containerIp = Get-BcContainerIpAddress -containerName $containerName
+        if ([string]::IsNullOrWhiteSpace($containerIp)) {
+            throw "Could not resolve IP address for container '$containerName'"
+        }
+
+        [string[]] $noProxy = @($env:NO_PROXY -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+        if ($containerIp -notin $noProxy) {
+            $noProxy += $containerIp
+            $env:NO_PROXY = $noProxy -join ','
+        }
+
         Start-CILogGroup "Compiling app: $appProjectFolder"
 
         [string] $outputPath = Join-Path $appProjectFolder "output"
