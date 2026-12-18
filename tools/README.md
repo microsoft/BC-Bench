@@ -1,10 +1,9 @@
 # Tools
 
-Standalone scripts for downloading and analyzing GitHub Actions artifacts.
-
+Standalone maintenance and analysis scripts.
 ## `altest/`
 
-Scripts for analyzing AL test results from BC-Bench GitHub Actions runs:
+Scripts for analyzing AL test results. The GitHub Actions downloader is for historical runs of the retired evaluation workflow; it does not fetch Azure DevOps artifacts.
 
 - **`Get-WorkflowSummary.ps1`** — Fetches workflow run summaries from GitHub Actions, downloads run artifacts, and extracts JSONL result files (even from nested zips).
 - **`bcbench_analyze_artifacts.py`** — Extracts, collects, and summarizes test results from downloaded artifact zips or pre-extracted folders. Outputs failure rankings, error variations, and extracted test code.
