@@ -40,6 +40,9 @@ jobs:
   dependsOn: list_entries
   condition: and(succeeded(), ne(dependencies.list_entries.outputs['dataset.entries'], '{}'))
   timeoutInMinutes: 180
+  variables:
+    # Each repetition is its own run, so its summary gets its own github_run_id on the leaderboard.
+    RunId: ${{ iif(eq(parameters.repetitions, 1), '$(Build.BuildId)', format('$(Build.BuildId)-r{0}', parameters.repetition)) }}
   ${{ if not(parameters.skip_repo) }}:
     uses:
       repositories:
@@ -172,7 +175,8 @@ jobs:
           --model $env:MODEL `
           --category "${{ parameters.category }}" `
           --repo-path ([IO.Path]::GetFullPath("$(RepoPath)")) `
-          --output-dir "$(ResultsDir)" @bcqualityArgs ${{ iif(parameters.al_mcp, '--al-mcp', '') }} ${{ iif(parameters.al_lsp, '--al-lsp', '') }} ${{ iif(parameters.bc_mcp, '--bc-mcp', '') }}
+          --output-dir "$(ResultsDir)" `
+          --run-id "$(RunId)" @bcqualityArgs ${{ iif(parameters.al_mcp, '--al-mcp', '') }} ${{ iif(parameters.al_lsp, '--al-lsp', '') }} ${{ iif(parameters.bc_mcp, '--bc-mcp', '') }}
         exit $LASTEXITCODE
 
   - ${{ if parameters.container }}:
@@ -183,7 +187,9 @@ jobs:
   dependsOn: evaluate
   timeoutInMinutes: 30
   variables:
-    SummaryDir: $(ResultsDir)/$(Build.BuildId)
+    # Must match the evaluate job's RunId: it names the results folder and the summary's github_run_id.
+    RunId: ${{ iif(eq(parameters.repetitions, 1), '$(Build.BuildId)', format('$(Build.BuildId)-r{0}', parameters.repetition)) }}
+    SummaryDir: $(ResultsDir)/$(RunId)
   templateContext:
     outputs:
     # Each attempt has its own name, so a re-run summarize job can publish again.
@@ -214,7 +220,7 @@ jobs:
         cp -R "$artifact". "$(ResultsDir)/"
       done
       branch="${BUILD_SOURCEBRANCH#refs/heads/}"
-      uv run bcbench result summarize --category "${{ parameters.category }}" --result-dir "$(ResultsDir)" --bceval-output bceval_results.jsonl --summary-output evaluation_summary.json --git-ref "$branch"
+      uv run bcbench result summarize --category "${{ parameters.category }}" --result-dir "$(ResultsDir)" --run-id "$(RunId)" --bceval-output bceval_results.jsonl --summary-output evaluation_summary.json --git-ref "$branch"
     displayName: Summarize results
     workingDirectory: $(Build.SourcesDirectory)
 

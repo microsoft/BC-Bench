@@ -92,9 +92,7 @@ extends:
       - ${{ if le(repetition, parameters.repetitions) }}:
         - stage: evaluate_r${{ repetition }}
           displayName: Copilot ${{ parameters.model }} on ${{ parameters.category }}${{ iif(parameters.bcquality, ' with BCQuality', '') }}${{ iif(parameters.test_run, ' (test run)', '') }}${{ iif(eq(parameters.repetitions, 1), '', format(' - repetition {0} of {1}', repetition, parameters.repetitions)) }}
-          # Each stage waits for the previous one, but still runs if it failed; only cancellation stops it.
-          ${{ if ne(repetition, '1') }}:
-            condition: not(canceled())
+          # Each stage waits for the previous one and is skipped if it failed: nothing is published unless all succeed.
           jobs:
           - template: /.azuredevops/templates/copilot-evaluation-jobs.yml@self
             parameters:

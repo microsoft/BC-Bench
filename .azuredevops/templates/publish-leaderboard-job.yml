@@ -17,7 +17,8 @@ jobs:
     inputs:
       buildType: current
       itemPattern: summary_r*/evaluation_summary.json
-      targetPath: "$(Pipeline.Workspace)/summary"
+      # The agent empties its temp directory after every job, so no earlier build's summaries can be picked up.
+      targetPath: $(Agent.TempDirectory)/summary
 
   - bash: |
       set -euo pipefail
@@ -29,8 +30,8 @@ jobs:
       git checkout -b "$branch" origin/main
 
       # One summary per repetition: summary_r<n>_<attempt>, keep the latest attempt.
-      for repetition in $(ls -d "$(Pipeline.Workspace)"/summary/summary_r*_* | sed -E 's/.*summary_r([0-9]+)_[0-9]+$/\1/' | sort -nu); do
-        summary=$(ls -d "$(Pipeline.Workspace)"/summary/summary_r"$repetition"_* | sort -V | tail -1)/evaluation_summary.json
+      for repetition in $(ls -d "$(Agent.TempDirectory)"/summary/summary_r*_* | sed -E 's/.*summary_r([0-9]+)_[0-9]+$/\1/' | sort -nu); do
+        summary=$(ls -d "$(Agent.TempDirectory)"/summary/summary_r"$repetition"_* | sort -V | tail -1)/evaluation_summary.json
         uv run bcbench result update "$summary"
       done
 
