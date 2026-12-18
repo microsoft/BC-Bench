@@ -121,15 +121,11 @@ The judge receives `sum((expected_in_file + ignored_in_file) * generated_in_file
 
 `CodeReviewResult.create` requires explicit expected and ignored match lists from the caller. It only computes metrics from those established matches; it never infers matches from comment locations or invokes the judge itself.
 
-Each scored result also records a **`match_trace`** so it can be explained and rescored without calling the judge again. The trace references comments only by index into the result's own `expected_comments`, `ignored_comments` and `generated_comments`; it stores no comment text or judge reasoning. It is written to the saved result after the agent has finished, never into the reviewed workspace.
+Each scored result also saves the judge's answers as **`judge_verdicts`**: one entry per judged pair, `true`, `false` or `null` when the judge returned no verdict. A `null` entry is scored like `false` and logged as a warning, so metrics are unchanged, but it stays distinguishable from a rejection. The verdict list adds no comment text or judge reasoning; the comments themselves are already in the result's comment lists. The verdicts are written to the saved result after the agent has finished, never into the reviewed workspace.
 
-- **`candidates`** — every judged pair in judge order (expected candidates first, then ignored). Each pair carries:
-  - the judge `decision`: `match`, `no_match`, or `missing` when the judge returned no verdict for the pair;
-  - the `line_distance`;
-  - the assignment `outcome`: `assigned`, `confirmed_unassigned` (confirmed, but one-to-one assignment used either comment elsewhere), `rejected` or `missing_verdict`.
-- **`generated`** — one outcome per generated comment: `matched_expected` or `matched_ignored` (with the gold index), otherwise `confirmed_unassigned`, `missing_verdict`, `rejected`, or `no_candidate` when no gold comment is in the same file.
+The order is part of the saved format. It is the order of `candidate_review_pairs` over the result's own `expected_comments`, `ignored_comments` and `generated_comments`: every same-file pair for the first expected comment against the generated comments in output order, then for the next expected comment, and so on, followed by the ignored comments in the same way. Everything else can be derived again from the saved result without calling the judge: `assign_judged_candidates(result.expected_comments, result.ignored_comments, result.generated_comments, result.judge_verdicts)` returns the matched and ignored pairs, and rejects a verdict count that does not fit the comments. Use the result's own comment lists, not the current dataset.
 
-A `missing` verdict is recorded separately but scored exactly like `no_match`, so metrics are unchanged. `CodeReviewResult.replay()` recomputes the assignment and every score from the recorded decisions and must equal the saved result. Results saved before this field existed still load, with `match_trace` set to `None`, but cannot be replayed.
+When the whole field is `null` or absent, verdicts are unavailable: for invalid output, for results saved before the field existed, and for results created without verdict data. This is not zero matches, and it differs from `[]` (no candidate pairs to judge) and from a `null` entry (no verdict for that one pair). Results saved with the earlier `match_trace` field still load, but that field is ignored rather than converted.
 
 ## Category and runners
 
