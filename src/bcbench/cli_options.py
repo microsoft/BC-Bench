@@ -145,6 +145,7 @@ CopilotModelName = Literal[
     "claude-opus-5.5",
     "claude-sonnet-5.5",
     "mai-code-2",
+    "mai-code-2-flash",
 ]
 
 CopilotModel = Annotated[CopilotModelName, typer.Option(help="Copilot model to use")]

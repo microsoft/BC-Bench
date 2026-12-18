@@ -19,6 +19,7 @@ on:
           - "claude-opus-5.5"
           - "claude-sonnet-5.5"
           - "mai-code-2"
+          - "mai-code-2-flash"
       category:
         description: "Evaluation category"
         required: false
