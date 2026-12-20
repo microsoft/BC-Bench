@@ -11,3 +11,10 @@ pipelines:
       binary:
         binskim:
           lastModifiedDate: 2026-12-08
+  2451:
+    retail:
+      source:
+        eslint:
+          lastModifiedDate: 2026-12-20
+        armory:
+          lastModifiedDate: 2026-12-20
