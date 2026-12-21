@@ -24,6 +24,11 @@ parameters:
   type: boolean
 - name: skip_repo
   type: boolean
+# This stage's repetition and their total. The stage defines RunId ($(Build.BuildId)-r<repetition>) for its jobs.
+- name: repetition
+  type: string
+- name: repetitions
+  type: number
 
 jobs:
 - template: /.azuredevops/templates/list-entries-job.yml@self
@@ -53,13 +58,12 @@ jobs:
       displayName: Publish the entry's results
       condition: succeeded()
       targetPath: $(ResultsDir)
-      artifactName: results_$(EntryId)
-    # A failed attempt keeps its own name, so re-running the failed job can still publish results_<EntryId>.
+      artifactName: results_r${{ parameters.repetition }}_$(EntryId)
     - output: pipelineArtifact
       displayName: Publish the failed attempt's results
       condition: or(failed(), canceled())
       targetPath: $(ResultsDir)
-      artifactName: results_$(EntryId)_failed_$(System.JobAttempt)
+      artifactName: results_r${{ parameters.repetition }}_$(EntryId)_failed_$(System.JobAttempt)
   steps:
   # Published even when the job fails before writing any results, and publishing a missing folder fails.
   - ${{ if parameters.container }}:
@@ -169,7 +173,8 @@ jobs:
           --model $env:MODEL `
           --category "${{ parameters.category }}" `
           --repo-path ([IO.Path]::GetFullPath("$(RepoPath)")) `
-          --output-dir "$(ResultsDir)" @bcqualityArgs ${{ iif(parameters.al_mcp, '--al-mcp', '') }} ${{ iif(parameters.al_lsp, '--al-lsp', '') }} ${{ iif(parameters.bc_mcp, '--bc-mcp', '') }}
+          --output-dir "$(ResultsDir)" `
+          --run-id "$(RunId)" @bcqualityArgs ${{ iif(parameters.al_mcp, '--al-mcp', '') }} ${{ iif(parameters.al_lsp, '--al-lsp', '') }} ${{ iif(parameters.bc_mcp, '--bc-mcp', '') }}
         exit $LASTEXITCODE
 
   - ${{ if parameters.container }}:
@@ -180,16 +185,16 @@ jobs:
   dependsOn: evaluate
   timeoutInMinutes: 30
   variables:
-    SummaryDir: $(ResultsDir)/$(Build.BuildId)
+    SummaryDir: $(ResultsDir)/$(RunId)
   templateContext:
     outputs:
     # Each attempt has its own name, so a re-run summarize job can publish again.
-    # A full run's evaluation_summary.json goes to the leaderboard with `bcbench result update`.
+    # The publish stage adds every repetition's evaluation_summary.json of a full run to the leaderboard.
     - output: pipelineArtifact
       displayName: Publish the evaluation summary
       condition: always()
       targetPath: $(SummaryDir)
-      artifactName: summary_$(System.JobAttempt)
+      artifactName: summary_r${{ parameters.repetition }}_$(System.JobAttempt)
   steps:
   - bash: mkdir -p "$(SummaryDir)"
     displayName: Create the summary folder
@@ -200,18 +205,18 @@ jobs:
     displayName: Download every entry's results
     inputs:
       buildType: current
-      itemPattern: "**/*.jsonl"
+      itemPattern: "results_r${{ parameters.repetition }}_*/**/*.jsonl"
       targetPath: $(Pipeline.Workspace)/entries
 
   - bash: |
       set -euo pipefail
       # A retried entry leaves its failed attempt's artifact beside the successful one; only the successful attempt counts.
-      for artifact in "$(Pipeline.Workspace)"/entries/results_*/; do
+      for artifact in "$(Pipeline.Workspace)"/entries/results_r${{ parameters.repetition }}_*/; do
         case "$artifact" in *_failed_[0-9]*/) continue ;; esac
         cp -R "$artifact". "$(ResultsDir)/"
       done
       branch="${BUILD_SOURCEBRANCH#refs/heads/}"
-      uv run bcbench result summarize --category "${{ parameters.category }}" --result-dir "$(ResultsDir)" --bceval-output bceval_results.jsonl --summary-output evaluation_summary.json --git-ref "$branch"
+      uv run bcbench result summarize --category "${{ parameters.category }}" --result-dir "$(ResultsDir)" --run-id "$(RunId)" --bceval-output bceval_results.jsonl --summary-output evaluation_summary.json --git-ref "$branch"
     displayName: Summarize results
     workingDirectory: $(Build.SourcesDirectory)
 
@@ -249,7 +254,7 @@ jobs:
         bceval metrics calculate \
           --feature-name "BC-Bench" \
           --eval-suite-name "${{ parameters.category }}" \
-          --eval-run-name "${EVALUATION_AGENT} (${EVALUATION_MODEL}) - #$(Build.BuildId)" \
+          --eval-run-name "${EVALUATION_AGENT} (${EVALUATION_MODEL}) r${{ parameters.repetition }} of ${{ parameters.repetitions }} - #$(Build.BuildId)" \
           --tags "$run_tags" \
           --source "$(Build.SourceVersion)" \
           --input-file "$(SummaryDir)/bceval_results.jsonl" \

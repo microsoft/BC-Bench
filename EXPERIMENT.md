@@ -129,9 +129,9 @@ Review the summary in the pipeline log. If anything looks off (unexpected errors
 
 ### 5. Repeated full runs (typically 5)
 
-Agent runs are noisy, so a single number isn't trustworthy. For results you intend to publish or compare, queue the same full run several times (typically 5 in total). Queue them from the same commit, so every run evaluates the same configuration.
+Agent runs are noisy, so a single number isn't trustworthy. For results you intend to publish or compare, queue a full run with **`Repetitions`** set to 5. Each repetition runs the whole dataset as its own stage, one after another from the same commit, and a failed repetition skips the remaining ones.
 
-Each full run uploads its scores and publishes its `evaluation_summary.json` in the `summary_<attempt>` pipeline artifact. To publish a run to the leaderboard, download it and open a PR with the result of `uv run bcbench result update <path>/evaluation_summary.json`.
+Each repetition uploads its own scores. When every repetition succeeds, the pipeline pushes all of them to one `leaderboard/<category>/<build ID>` branch. Open a PR from that branch to publish them to the leaderboard. A single full run (`Repetitions` 1) is not published.
 
 ### 6. Reviewing results
 
