@@ -1,5 +1,5 @@
 # Evaluates GitHub Copilot CLI on one BC-Bench category: one entry per parallel job, then one job summarizes the run,
-# scores it with bc-eval (uploading full runs to Kusto) and pushes full runs to a leaderboard/<category>/<build ID> branch.
+# scores it with bc-eval (uploading full runs to Kusto). Full runs with several repetitions push to a leaderboard/<category>/<build ID> branch.
 # Categories that need a BC container run on the Windows pool, the others on the Linux pool.
 # Each repetition is its own stage, so a full dataset run stays under Azure Pipelines' jobs per stage,
 # and runs after the previous one, so at most max_parallel entries run at once.
@@ -92,8 +92,11 @@ extends:
     - ${{ each repetition in split('1,2,3,4,5', ',') }}:
       - ${{ if le(repetition, parameters.repetitions) }}:
         - stage: evaluate_r${{ repetition }}
-          displayName: Copilot ${{ parameters.model }} on ${{ parameters.category }}${{ iif(parameters.bcquality, ' with BCQuality', '') }}${{ iif(parameters.test_run, ' (test run)', '') }}${{ iif(eq(parameters.repetitions, 1), '', format(' - repetition {0} of {1}', repetition, parameters.repetitions)) }}
+          displayName: Copilot ${{ parameters.model }} on ${{ parameters.category }}${{ iif(parameters.bcquality, ' with BCQuality', '') }}${{ iif(parameters.test_run, ' (test run)', '') }} - repetition ${{ repetition }} of ${{ parameters.repetitions }}
           # Each stage waits for the previous one and is skipped if it failed: nothing is published unless all succeed.
+          variables:
+            # Names the repetition's results folder and its summary's github_run_id, so every repetition is its own run.
+            RunId: $(Build.BuildId)-r${{ repetition }}
           jobs:
           - template: /.azuredevops/templates/copilot-evaluation-jobs.yml@self
             parameters:
@@ -107,11 +110,12 @@ extends:
               al_lsp: ${{ parameters.al_lsp }}
               bc_mcp: ${{ parameters.bc_mcp }}
               max_parallel: 32
+              # Must match EvaluationCategory.requires_container and requires_repo.
               container: ${{ in(parameters.category, 'bug-fix', 'test-generation', 'data-query') }}
               skip_repo: ${{ in(parameters.category, 'data-query') }}
 
-    # Full runs only, after every repetition's summary is published.
-    - ${{ if not(parameters.test_run) }}:
+    # The leaderboard averages repeated runs, so only full runs with several repetitions publish, after all of them succeed.
+    - ${{ if and(not(parameters.test_run), gt(parameters.repetitions, 1)) }}:
       - stage: publish
         displayName: Publish the leaderboard branch
         dependsOn:

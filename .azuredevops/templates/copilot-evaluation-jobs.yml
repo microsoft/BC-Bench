@@ -24,6 +24,7 @@ parameters:
   type: boolean
 - name: skip_repo
   type: boolean
+# This stage's repetition and their total. The stage defines RunId ($(Build.BuildId)-r<repetition>) for its jobs.
 - name: repetition
   type: string
 - name: repetitions
@@ -40,9 +41,6 @@ jobs:
   dependsOn: list_entries
   condition: and(succeeded(), ne(dependencies.list_entries.outputs['dataset.entries'], '{}'))
   timeoutInMinutes: 180
-  variables:
-    # Each repetition is its own run, so its summary gets its own github_run_id on the leaderboard.
-    RunId: ${{ iif(eq(parameters.repetitions, 1), '$(Build.BuildId)', format('$(Build.BuildId)-r{0}', parameters.repetition)) }}
   ${{ if not(parameters.skip_repo) }}:
     uses:
       repositories:
@@ -187,8 +185,6 @@ jobs:
   dependsOn: evaluate
   timeoutInMinutes: 30
   variables:
-    # Must match the evaluate job's RunId: it names the results folder and the summary's github_run_id.
-    RunId: ${{ iif(eq(parameters.repetitions, 1), '$(Build.BuildId)', format('$(Build.BuildId)-r{0}', parameters.repetition)) }}
     SummaryDir: $(ResultsDir)/$(RunId)
   templateContext:
     outputs:
@@ -258,7 +254,7 @@ jobs:
         bceval metrics calculate \
           --feature-name "BC-Bench" \
           --eval-suite-name "${{ parameters.category }}" \
-          --eval-run-name "${EVALUATION_AGENT} (${EVALUATION_MODEL})${{ iif(eq(parameters.repetitions, 1), '', format(' r{0} of {1}', parameters.repetition, parameters.repetitions)) }} - #$(Build.BuildId)" \
+          --eval-run-name "${EVALUATION_AGENT} (${EVALUATION_MODEL}) r${{ parameters.repetition }} of ${{ parameters.repetitions }} - #$(Build.BuildId)" \
           --tags "$run_tags" \
           --source "$(Build.SourceVersion)" \
           --input-file "$(SummaryDir)/bceval_results.jsonl" \
