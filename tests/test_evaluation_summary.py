@@ -673,6 +673,54 @@ class TestLeaderboardAggregate:
         assert agg.ci_high is None
         assert agg.pass_hat_5 is None  # Not enough runs
 
+    def test_average_ai_credits(self):
+        from bcbench.results.leaderboard import ExecutionBasedLeaderboardAggregate
+
+        run1 = ExecutionBasedEvaluationResultSummary.from_results(
+            [
+                create_bugfix_result(instance_id="test__1", metrics=AgentMetrics(ai_credits=10.0)),
+                create_bugfix_result(instance_id="test__2", metrics=AgentMetrics(ai_credits=20.0)),
+            ],
+            run_id="run_1",
+        )
+        run2 = ExecutionBasedEvaluationResultSummary.from_results(
+            [
+                create_bugfix_result(instance_id="test__1", metrics=AgentMetrics(ai_credits=30.0)),
+                create_bugfix_result(instance_id="test__2", metrics=AgentMetrics(ai_credits=40.0)),
+            ],
+            run_id="run_2",
+        )
+        run3 = ExecutionBasedEvaluationResultSummary.from_results(
+            [
+                create_bugfix_result(instance_id="test__1", metrics=AgentMetrics(ai_credits=50.0)),
+                create_bugfix_result(instance_id="test__2", metrics=AgentMetrics(ai_credits=60.0)),
+            ],
+            run_id="run_3",
+        )
+
+        agg = ExecutionBasedLeaderboardAggregate.from_runs([run1, run2, run3])
+
+        # (15 + 35 + 55) / 3 = 35
+        assert agg.average_ai_credits == 35.0
+
+    def test_average_ai_credits_skips_runs_without_credits(self):
+        from bcbench.results.leaderboard import ExecutionBasedLeaderboardAggregate
+
+        run_with_credits = ExecutionBasedEvaluationResultSummary.from_results(
+            [create_bugfix_result(instance_id="test__1", metrics=AgentMetrics(ai_credits=10.0))],
+            run_id="run_1",
+        )
+        run_without_credits = ExecutionBasedEvaluationResultSummary.from_results(
+            [create_bugfix_result(instance_id="test__1")],
+            run_id="run_2",
+        )
+
+        mixed = ExecutionBasedLeaderboardAggregate.from_runs([run_with_credits, run_without_credits])
+        missing = ExecutionBasedLeaderboardAggregate.from_runs([run_without_credits])
+
+        assert mixed.average_ai_credits == 10.0
+        assert missing.average_ai_credits is None
+
 
 class TestLeaderboard:
     def test_aggregate_from_runs(self):

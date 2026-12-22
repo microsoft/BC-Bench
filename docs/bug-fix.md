@@ -16,6 +16,7 @@ This category follows the [SWE-Bench](https://www.swebench.com/) methodology. Th
       <th>Model</th>
       <th>mean (95% CI)</th>
       <th>pass^5</th>
+      <th>Cost</th>
       <th>Avg Time</th>
       <th>Ver</th>
     </tr>
@@ -29,6 +30,7 @@ This category follows the [SWE-Bench](https://www.swebench.com/) methodology. Th
       <td>{{ agg.model }}</td>
       <td>{{ agg.average | times: 100.0 | round: 1 }}%{% if agg.ci_low %} ({{ agg.ci_low | times: 100.0 | round: 1 }}-{{ agg.ci_high | times: 100.0 | round: 1 }}%){% endif %}</td>
       <td>{% if agg.pass_hat_5 %}{{ agg.pass_hat_5 | times: 100.0 | round: 1 }}%{% endif %}</td>
+      <td>{% if agg.average_ai_credits != nil %}{{ agg.average_ai_credits | round: 1 }}{% else %}—{% endif %}</td>
       <td>{{ agg.average_duration | round: 1 }}s</td>
       <td><a href="https://github.com/microsoft/BC-Bench/releases/tag/v{{ agg.benchmark_version }}" target="_blank">{{ agg.benchmark_version }}</a></td>
     </tr>
@@ -47,6 +49,7 @@ Comparing experimental configurations for GitHub Copilot with **claude-opus-4.6*
       <th>MCP Servers</th>
       <th>mean (95% CI)</th>
       <th>pass^5</th>
+      <th>Cost</th>
       <th>Avg Time</th>
       <th>Ver</th>
     </tr>
@@ -60,6 +63,7 @@ Comparing experimental configurations for GitHub Copilot with **claude-opus-4.6*
       <td>{% if agg.experiment.mcp_servers %}{{ agg.experiment.mcp_servers }}{% else %}None{% endif %}</td>
       <td>{{ agg.average | times: 100.0 | round: 1 }}%{% if agg.ci_low %} ({{ agg.ci_low | times: 100.0 | round: 1 }}-{{ agg.ci_high | times: 100.0 | round: 1 }}%){% endif %}</td>
       <td>{% if agg.pass_hat_5 %}{{ agg.pass_hat_5 | times: 100.0 | round: 1 }}%{% endif %}</td>
+      <td>{% if agg.average_ai_credits != nil %}{{ agg.average_ai_credits | round: 1 }}{% else %}—{% endif %}</td>
       <td>{{ agg.average_duration | round: 1 }}s</td>
       <td><a href="https://github.com/microsoft/BC-Bench/releases/tag/v{{ agg.benchmark_version }}">{{ agg.benchmark_version }}</a></td>
     </tr>

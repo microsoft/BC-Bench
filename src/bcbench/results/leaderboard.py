@@ -34,6 +34,7 @@ class LeaderboardAggregate(BaseModel, ABC):
     total: int
     num_runs: int
 
+    average_ai_credits: float | None = None
     average_duration: float
 
     benchmark_version: str
@@ -52,6 +53,7 @@ class LeaderboardAggregate(BaseModel, ABC):
     def _base_fields(cls, runs: Sequence[EvaluationResultSummary]) -> dict[str, Any]:
         first_run: EvaluationResultSummary = runs[0]
         durations: list[float] = [r.average_duration for r in runs if r.average_duration]
+        ai_credits: list[float] = [r.average_ai_credits for r in runs if r.average_ai_credits is not None]
 
         return {
             "model": first_run.model,
@@ -61,6 +63,7 @@ class LeaderboardAggregate(BaseModel, ABC):
             "experiment": first_run.experiment,
             "total": first_run.total,
             "num_runs": len(runs),
+            "average_ai_credits": sum(ai_credits) / len(ai_credits) if ai_credits else None,
             "average_duration": sum(durations) / len(durations) if durations else 0.0,
             "benchmark_version": first_run.benchmark_version,
         }
@@ -157,7 +160,6 @@ class CodeReviewLeaderboardAggregate(JudgeBasedLeaderboardAggregate):
     average_prompt_tokens: float | None = None
     average_completion_tokens: float | None = None
     average_total_tokens: float | None = None
-    average_ai_credits: float | None = None
 
     @classmethod
     @override
@@ -205,7 +207,6 @@ class CodeReviewLeaderboardAggregate(JudgeBasedLeaderboardAggregate):
                 "average_prompt_tokens": mean_metric([run.average_prompt_tokens for run in cr_runs]),
                 "average_completion_tokens": mean_metric([run.average_completion_tokens for run in cr_runs]),
                 "average_total_tokens": mean_metric([run.average_total_tokens for run in cr_runs]),
-                "average_ai_credits": mean_metric([run.average_ai_credits for run in cr_runs]),
             }
         )
 
