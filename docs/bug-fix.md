@@ -16,7 +16,7 @@ This category follows the [SWE-Bench](https://www.swebench.com/) methodology. Th
       <th>Model</th>
       <th>mean (95% CI)</th>
       <th>pass^5</th>
-      <th>Cost</th>
+      <th>Cost (AI Credits)</th>
       <th>Avg Time</th>
       <th>Ver</th>
     </tr>
@@ -49,7 +49,7 @@ Comparing experimental configurations for GitHub Copilot with **claude-opus-4.6*
       <th>MCP Servers</th>
       <th>mean (95% CI)</th>
       <th>pass^5</th>
-      <th>Cost</th>
+      <th>Cost (AI Credits)</th>
       <th>Avg Time</th>
       <th>Ver</th>
     </tr>
