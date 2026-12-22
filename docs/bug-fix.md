@@ -9,7 +9,7 @@ This category follows the [SWE-Bench](https://www.swebench.com/) methodology. Th
 
 ## Baseline Leaderboard
 
-<table>
+<table class="leaderboard">
   <thead>
     <tr>
       <th>Agent</th>
@@ -43,7 +43,7 @@ This category follows the [SWE-Bench](https://www.swebench.com/) methodology. Th
 
 Comparing experimental configurations for GitHub Copilot with **claude-opus-4.6**.
 
-<table>
+<table class="leaderboard">
   <thead>
     <tr>
       <th>MCP Servers</th>
