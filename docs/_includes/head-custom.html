@@ -4,3 +4,21 @@
 <link rel="icon" type="image/png" sizes="96x96" href="{{ '/assets/images/bc-96x96.png' | relative_url }}">
 <link rel="icon" type="image/png" sizes="64x64" href="{{ '/assets/images/bc-64x64.png' | relative_url }}">
 <link rel="icon" type="image/png" sizes="48x48" href="{{ '/assets/images/bc-48x48.png' | relative_url }}">
+
+<style>
+  .main-content table.leaderboard th,
+  .main-content table.leaderboard td {
+    padding: 0.5rem 0.6rem;
+  }
+
+  @media screen and (min-width: 64em) {
+    .main-content table.leaderboard td {
+      white-space: nowrap;
+    }
+  }
+
+  /* The last five columns are the metrics and version; the ones before them are text. */
+  .main-content table.leaderboard td:nth-last-child(-n + 5) {
+    text-align: center;
+  }
+</style>

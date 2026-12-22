@@ -9,14 +9,14 @@ This category follows the [SWE-Bench](https://www.swebench.com/) methodology. Th
 
 ## Baseline Leaderboard
 
-<table>
+<table class="leaderboard">
   <thead>
     <tr>
       <th>Agent</th>
       <th>Model</th>
       <th>mean (95% CI)</th>
       <th>pass^5</th>
-      <th>Cost</th>
+      <th>Cost (AI Credits)</th>
       <th>Avg Time</th>
       <th>Ver</th>
     </tr>
@@ -43,13 +43,13 @@ This category follows the [SWE-Bench](https://www.swebench.com/) methodology. Th
 
 Comparing experimental configurations for GitHub Copilot with **claude-opus-4.6**.
 
-<table>
+<table class="leaderboard">
   <thead>
     <tr>
       <th>MCP Servers</th>
       <th>mean (95% CI)</th>
       <th>pass^5</th>
-      <th>Cost</th>
+      <th>Cost (AI Credits)</th>
       <th>Avg Time</th>
       <th>Ver</th>
     </tr>
