@@ -21,6 +21,7 @@ steps:
       $os = if (Get-Command docker -ErrorAction SilentlyContinue) { docker version --format '{{.Server.Os}}' }
       if ($os -ne 'windows') { throw "Docker on this agent ($(Agent.Name)) does not run Windows containers (server OS: '$os'): BC containers need them." }
     displayName: Check Docker runs Windows containers
+    retryCountOnTaskFailure: 10
 
   # The PowerShell Gallery is blocked: DynamicsSMBPackages mirrors it.
   - task: DownloadPackage@1
