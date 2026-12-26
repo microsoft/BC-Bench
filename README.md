@@ -15,11 +15,13 @@ BC-Bench provides a reproducible evaluation framework for coding agents working 
 
 ## Dataset
 
-We follow the [SWE-Bench schema](https://huggingface.co/datasets/SWE-bench/SWE-bench_Verified) with BC-specific adjustments:
+Bug Fix and Test Generation share a dataset based on the [SWE-Bench schema](https://huggingface.co/datasets/SWE-bench/SWE-bench_Verified), with BC-specific adjustments:
 
 - `environment_setup_commit` and `version` are combined into `environment_setup_version`
 - `project_paths` to enumerate AL project roots touched by the fix
 - `problem_statement` and `hints_text` are not included in the jsonl file but stored under [problemstatement](/dataset/problemstatement/) for screenshots in repro steps
+
+Other categories have their own datasets. See [CATEGORIES.md](CATEGORIES.md) for what each category evaluates.
 
 ## Agents Under Evaluation
 
@@ -34,6 +36,8 @@ The [GitHub Copilot CLI](https://github.com/github/copilot-cli) supports MCP ser
 ## Getting Started
 
 BC-Bench is open source, and you're welcome to fork and adapt it for your own use. We are not accepting external contributions in this repository at this time. You can run evaluations locally and replace the dataset under `dataset/` with tasks from your own codebase.
+
+Start with the [local setup and smoke test](CONTRIBUTING.md#setup).
 
 ### Documentation map
 

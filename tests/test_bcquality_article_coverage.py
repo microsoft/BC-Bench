@@ -5,14 +5,14 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from bcbench.analysis.bcquality_article_coverage import (
+from bcbench.dataset import CodeReviewEntry, ReviewComment
+from bcbench.dataset.codereview import ArticleId, CodeReviewEntryMetadata
+from notebooks.bcquality_article_coverage import (
     build_coverage_report,
     collect_declared_articles,
     enumerate_inventory,
     resolve_bcquality_root,
 )
-from bcbench.dataset import CodeReviewEntry, ReviewComment
-from bcbench.dataset.codereview import ArticleId, CodeReviewEntryMetadata
 
 _BASE_COMMIT = "70fd0246a0a4dbc72cb183ca719106722c03be4d"
 

@@ -1,4 +1,4 @@
-"""Analyze BCQuality article coverage in the code-review dataset."""
+"""Notebook helper for BCQuality article coverage in the code-review dataset."""
 
 from __future__ import annotations
 
